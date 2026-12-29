@@ -79,14 +79,41 @@ const migrations: string[] = [
     value TEXT NOT NULL
   ) WITHOUT ROWID;
   `,
+
+  // 2.0 : répétitions, sous-tâches, exceptions d'une série d'événements.
+  `
+  ALTER TABLE tasks ADD COLUMN repeat TEXT;
+  ALTER TABLE tasks ADD COLUMN repeat_anchor TEXT;
+  ALTER TABLE tasks ADD COLUMN next_task_id INTEGER;
+
+  CREATE TABLE subtasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    done INTEGER NOT NULL DEFAULT 0,
+    position INTEGER NOT NULL
+  );
+  CREATE INDEX idx_subtasks_task ON subtasks(task_id);
+
+  ALTER TABLE events ADD COLUMN repeat TEXT;
+  ALTER TABLE events ADD COLUMN repeat_until TEXT;
+  CREATE TABLE event_exceptions (
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    PRIMARY KEY (event_id, day)
+  ) WITHOUT ROWID;
+  `,
 ];
 
-export async function migrate(db: Db): Promise<void> {
+/** Version actuelle de la structure, inscrite dans les sauvegardes. */
+export const SCHEMA_VERSION = migrations.length;
+
+export async function migrate(db: Db, target = migrations.length): Promise<void> {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   const current = row?.user_version ?? 0;
 
-  for (let version = current; version < migrations.length; version += 1) {
+  for (let version = current; version < target; version += 1) {
     await db.withTransactionAsync(async () => {
       await db.execAsync(migrations[version]!);
       await db.execAsync(`PRAGMA user_version = ${version + 1}`);

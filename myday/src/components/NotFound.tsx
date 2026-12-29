@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 
+import { Button } from './Button';
 import { EmptyState } from './EmptyState';
 import { StackScreen } from './Screen';
 
@@ -8,11 +9,8 @@ export function NotFound() {
   const router = useRouter();
   return (
     <StackScreen>
-      <EmptyState
-        icon="help-circle-outline"
-        message="Cet élément n'existe plus."
-        action={{ label: "Aller à l'accueil", onPress: () => router.navigate('/') }}
-      />
+      <EmptyState icon="circle-help" title="Cet élément n'existe plus." message="Il a sans doute été supprimé." />
+      <Button variant="ghost" label="Aller à l'accueil" onPress={() => router.navigate('/')} />
     </StackScreen>
   );
 }

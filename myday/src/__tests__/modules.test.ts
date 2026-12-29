@@ -18,11 +18,12 @@ const NOW = new Date(2026, 11, 29, 9, 0).getTime();
 
 const task = (input: Partial<TaskInput>): TaskInput => ({
   title: 'Tâche', notes: '', priority: 0, due_date: null, due_time: null,
-  reminder_minutes: null, project_id: null, ...input,
+  reminder_minutes: null, project_id: null, repeat: null, ...input,
 });
 const event = (input: Partial<EventInput>): EventInput => ({
   title: 'Événement', notes: '', location: '', color: '#9887EF', day: TODAY,
-  start_time: null, end_time: null, reminder_minutes: null, ...input,
+  start_time: null, end_time: null, reminder_minutes: null,
+  repeat: null, repeat_until: null, ...input,
 });
 
 let db: Db;

@@ -1,88 +1,192 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
+import { useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
+import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { AppText } from '@/components/AppText';
 import { CheckButton } from '@/components/CheckButton';
+import { Icon, type IconName } from '@/components/Icon';
+import { confirmDelete, showToast } from '@/components/Overlays';
 import { useMutation } from '@/hooks/useData';
-import { colors, radius, spacing } from '@/theme';
-import { formatDayShort } from '@/utils/dates';
+import { colors, durations, gutter, radius, spacing } from '@/theme';
+import { addDays, formatDayShort, type DayKey } from '@/utils/dates';
+import { REPEAT_LABELS } from '@/utils/recurrence';
 
-import { setTaskDone, type Task } from './repository';
+import { deleteTask, moveTasks, setTaskDone, type Priority, type Task } from './repository';
+
+export const PRIORITY_COLORS: Record<Priority, string> = {
+  0: colors.borderStrong, 1: colors.warning, 2: colors.danger,
+};
+const PRIORITY_NAMES: Record<Priority, string> = { 0: '', 1: ', priorité moyenne', 2: ', priorité haute' };
 
 interface TaskRowProps {
   task: Task;
-  today: string;
+  today: DayKey;
   /** Masqué là où le projet est déjà évident. */
   showProject?: boolean;
+  /** Masqué dans une liste déjà rangée par jour. */
+  showDay?: boolean;
+  /** Colonne d'heure à gauche, pour le programme de la journée. */
+  timeColumn?: boolean;
 }
 
-export function TaskRow({ task, today, showProject = true }: TaskRowProps) {
+/** Une tâche. Glisser vers la gauche permet de la reporter à demain ou de la supprimer. */
+export function TaskRow({ task, today, showProject = true, showDay = true, timeColumn = false }: TaskRowProps) {
   const router = useRouter();
   const mutate = useMutation();
+  const swipeable = useRef<SwipeableMethods>(null);
   const done = task.completed_at !== null;
   const late = !done && task.due_date !== null && task.due_date < today;
-  const due = [task.due_date && formatDayShort(task.due_date, today), task.due_time].filter(Boolean).join(' · ');
+
+  const toggle = async () => {
+    if (!(await mutate((db) => setTaskDone(db, task.id, !done, Date.now())))) return;
+    if (done) return;
+    showToast({
+      text: task.repeat ? 'Tâche terminée, la prochaine est prête' : 'Tâche terminée',
+      action: { label: 'Annuler', onPress: () => void mutate((db) => setTaskDone(db, task.id, false, Date.now())) },
+    });
+  };
+  const postpone = () => {
+    swipeable.current?.close();
+    const previous = task.due_date;
+    void mutate((db) => moveTasks(db, [task.id], addDays(today, 1))).then((moved) => {
+      if (!moved) return;
+      showToast({
+        text: 'Reportée à demain',
+        action: previous
+          ? { label: 'Annuler', onPress: () => void mutate((db) => moveTasks(db, [task.id], previous)) }
+          : undefined,
+      });
+    });
+  };
+  const remove = () => {
+    swipeable.current?.close();
+    confirmDelete('Supprimer cette tâche ?', `« ${task.title} » sera définitivement supprimée.`, () => {
+      void mutate((db) => deleteTask(db, task.id));
+    });
+  };
+
+  const day = showDay && task.due_date ? formatDayShort(task.due_date, today) : null;
+  const time = timeColumn ? null : task.due_time;
+  const due = [day, time].filter(Boolean).join(', ');
   const hasProject = showProject && task.project_name !== null;
+  const hasMeta = due !== '' || hasProject || task.repeat !== null || task.subtasks_total > 0;
 
   return (
-    <Animated.View entering={FadeIn.duration(180)} layout={LinearTransition.duration(180)} style={styles.row}>
-      <CheckButton
-        checked={done}
-        label={`Terminer la tâche ${task.title}`}
-        onToggle={() => mutate((db) => setTaskDone(db, task.id, !done, Date.now()))}
-      />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityHint="Ouvre la tâche pour la modifier"
-        onPress={() => router.push({ pathname: '/task-form', params: { id: task.id } })}
-        style={({ pressed }) => [styles.content, pressed && styles.pressed]}>
-        <View style={styles.titleLine}>
-          <AppText muted={done} numberOfLines={2} style={[styles.title, done && styles.done]}>
-            {task.title}
-          </AppText>
-          {!done && task.priority > 0 && (
-            <Ionicons
-              name="flag"
-              size={16}
-              color={task.priority === 2 ? colors.danger : colors.warning}
-              accessibilityLabel={task.priority === 2 ? 'Priorité haute' : 'Priorité moyenne'}
-            />
+    <Animated.View
+      entering={FadeIn.duration(durations.normal)}
+      exiting={FadeOut.duration(durations.fast)}
+      layout={LinearTransition.duration(durations.normal)}>
+      <Swipeable
+        ref={swipeable}
+        friction={1.6}
+        overshootRight={false}
+        rightThreshold={48}
+        dragOffsetFromRight={24}
+        renderRightActions={() => (
+          <View style={styles.actions}>
+            {!done && <SwipeAction icon="calendar-clock" label="Demain" onPress={postpone} />}
+            <SwipeAction icon="trash-2" label="Supprimer" danger onPress={remove} />
+          </View>
+        )}>
+        <View style={styles.row}>
+          {timeColumn && (
+            <AppText variant="caption" muted tabular style={styles.time}>
+              {task.due_time ?? ''}
+            </AppText>
           )}
-        </View>
-        {(due !== '' || hasProject) && (
-          <View style={styles.meta}>
-            {due !== '' && (
-              <AppText variant="caption" muted style={late && styles.late}>
-                {late ? `En retard · ${due}` : due}
-              </AppText>
-            )}
-            {hasProject && (
-              <View style={styles.project}>
-                <View style={[styles.dot, { backgroundColor: task.project_color ?? colors.accent }]} />
-                <AppText variant="caption" muted numberOfLines={1} style={styles.projectName}>
-                  {task.project_name}
-                </AppText>
+          <CheckButton
+            checked={done}
+            ringColor={PRIORITY_COLORS[task.priority]}
+            label={`Terminer la tâche ${task.title}`}
+            onToggle={() => void toggle()}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${task.title}${PRIORITY_NAMES[task.priority]}`}
+            accessibilityHint="Ouvre la tâche pour la modifier"
+            onPress={() => router.push({ pathname: '/task-form', params: { id: task.id } })}
+            style={({ pressed }) => [styles.content, pressed && styles.pressed]}>
+            <AppText numberOfLines={2} style={done && styles.done}>
+              {task.title}
+            </AppText>
+            {hasMeta && (
+              <View style={styles.meta}>
+                {due !== '' && (
+                  <AppText variant="caption" muted tabular style={late && styles.late}>
+                    {due}
+                  </AppText>
+                )}
+                {task.repeat && (
+                  <View style={styles.metaItem}>
+                    <Icon name="repeat" size={13} color={colors.textFaint} />
+                    {due === '' && (
+                      <AppText variant="caption" muted>
+                        {REPEAT_LABELS[task.repeat]}
+                      </AppText>
+                    )}
+                  </View>
+                )}
+                {task.subtasks_total > 0 && (
+                  <View style={styles.metaItem}>
+                    <Icon name="list-todo" size={13} color={colors.textFaint} />
+                    <AppText variant="caption" muted tabular>
+                      {task.subtasks_done}/{task.subtasks_total}
+                    </AppText>
+                  </View>
+                )}
+                {hasProject && (
+                  <View style={[styles.metaItem, styles.shrink]}>
+                    <View style={[styles.dot, { backgroundColor: task.project_color ?? colors.accent }]} />
+                    <AppText variant="caption" muted numberOfLines={1} style={styles.shrink}>
+                      {task.project_name}
+                    </AppText>
+                  </View>
+                )}
               </View>
             )}
-          </View>
-        )}
-      </Pressable>
+          </Pressable>
+        </View>
+      </Swipeable>
     </Animated.View>
   );
 }
 
+interface SwipeActionProps {
+  icon: IconName;
+  label: string;
+  danger?: boolean;
+  onPress: () => void;
+}
+
+function SwipeAction({ icon, label, danger, onPress }: SwipeActionProps) {
+  const color = danger ? colors.danger : colors.accent;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={[styles.action, { backgroundColor: danger ? colors.dangerSoft : colors.accentSoft }]}>
+      <Icon name={icon} size={19} color={color} />
+      <AppText variant="caption" numberOfLines={1} style={{ color }}>
+        {label}
+      </AppText>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderRadius: radius.lg, overflow: 'hidden' },
-  content: { flex: 1, minHeight: 60, justifyContent: 'center', gap: 2, paddingVertical: spacing.md, paddingRight: spacing.lg },
+  row: { flexDirection: 'row', paddingLeft: gutter - 13, paddingRight: gutter, backgroundColor: colors.background },
+  time: { width: 40, marginLeft: 13, marginRight: -2, lineHeight: 48 },
+  content: { flex: 1, minHeight: 52, justifyContent: 'center', gap: 2, paddingVertical: 11, marginLeft: 2 },
   pressed: { opacity: 0.6 },
-  titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  title: { flex: 1 },
-  done: { textDecorationLine: 'line-through' },
-  meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md },
+  done: { color: colors.textFaint, textDecorationLine: 'line-through' },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  shrink: { flexShrink: 1 },
   late: { color: colors.danger },
-  project: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
-  projectName: { flexShrink: 1 },
-  dot: { width: 8, height: 8, borderRadius: radius.full },
+  dot: { width: 7, height: 7, borderRadius: radius.full },
+  actions: { flexDirection: 'row', gap: spacing.xs, paddingVertical: spacing.xs, paddingRight: spacing.sm },
+  action: { width: 82, alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: radius.md },
 });

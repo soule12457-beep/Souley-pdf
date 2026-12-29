@@ -18,7 +18,7 @@ jest.mock('expo-notifications', () => ({
 const tomorrow = addDays(toDayKey(new Date()), 1);
 const task: TaskInput = {
   title: 'Dentiste', notes: '', priority: 0, due_date: tomorrow, due_time: '10:00',
-  reminder_minutes: 30, project_id: null,
+  reminder_minutes: 30, project_id: null, repeat: null,
 };
 
 test('les notifications suivent les modifications des tâches', async () => {

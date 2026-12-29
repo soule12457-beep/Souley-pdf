@@ -20,3 +20,16 @@ export function computeStreak(weekdays: string, doneDays: ReadonlySet<DayKey>, t
     day = addDays(day, -1);
   }
 }
+
+/** Plus longue série jamais atteinte. Un jour fait hors programme compte aussi. */
+export function computeBestStreak(weekdays: string, doneDays: ReadonlySet<DayKey>, today: DayKey): number {
+  const first = [...doneDays].sort()[0];
+  if (!first) return 0;
+  let best = 0;
+  let current = 0;
+  for (let day = first; day <= today; day = addDays(day, 1)) {
+    if (doneDays.has(day)) best = Math.max(best, (current += 1));
+    else if (isScheduled(weekdays, day) && day !== today) current = 0;
+  }
+  return best;
+}

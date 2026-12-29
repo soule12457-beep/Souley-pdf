@@ -1,7 +1,11 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet } from 'react-native';
 
-import { colors, radius, spacing } from '@/theme';
+import { colors, spacing } from '@/theme';
+
+import { Icon } from './Icon';
+
+/** Place à laisser sous une liste pour que le bouton ne cache jamais le dernier élément. */
+export const FAB_SPACE = 92;
 
 export function Fab({ label, onPress }: { label: string; onPress: () => void }) {
   return (
@@ -10,7 +14,7 @@ export function Fab({ label, onPress }: { label: string; onPress: () => void }) 
       accessibilityLabel={label}
       onPress={onPress}
       style={({ pressed }) => [styles.fab, pressed && styles.pressed]}>
-      <Ionicons name="add" size={30} color={colors.onAccent} />
+      <Icon name="plus" size={26} color={colors.onAccent} />
     </Pressable>
   );
 }
@@ -20,13 +24,13 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: spacing.lg,
     bottom: spacing.lg,
-    width: 58,
-    height: 58,
+    width: 56,
+    height: 56,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.lg,
-    backgroundColor: colors.accent,
+    borderRadius: 18,
+    backgroundColor: colors.accentFill,
     elevation: 4,
   },
-  pressed: { transform: [{ scale: 0.95 }] },
+  pressed: { transform: [{ scale: 0.94 }] },
 });

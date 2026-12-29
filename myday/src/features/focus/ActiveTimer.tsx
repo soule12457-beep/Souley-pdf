@@ -4,17 +4,16 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
-import { Card } from '@/components/Card';
 import { ProgressRing } from '@/components/Progress';
 import { getTask } from '@/features/tasks/repository';
 import { useMutation, useQuery } from '@/hooks/useData';
-import { spacing } from '@/theme';
+import { colors, gutter, spacing } from '@/theme';
 import { formatClock } from '@/utils/dates';
 
 import { finishTimer, storeTimer } from './repository';
 import { elapsedMs, MIN_SESSION_MS, pauseTimer, resumeTimer, type FocusTimer } from './timer';
 
-export function ActiveTimer({ timer }: { timer: FocusTimer }) {
+export function ActiveTimer({ timer, ringSize }: { timer: FocusTimer; ringSize: number }) {
   useKeepAwake();
   const mutate = useMutation();
   const [now, setNow] = useState(() => Date.now());
@@ -41,46 +40,57 @@ export function ActiveTimer({ timer }: { timer: FocusTimer }) {
   };
 
   return (
-    <Card style={styles.card}>
-      <AppText variant="label" muted>
-        {isFocus ? (paused ? 'Session en pause' : 'Concentration') : paused ? 'Pause suspendue' : 'Pause'}
-      </AppText>
-      <ProgressRing size={220} strokeWidth={12} progress={timer.plannedMs === null ? 0 : elapsed / timer.plannedMs}>
-        <AppText maxFontSizeMultiplier={1} accessibilityRole="timer" style={styles.clock}>
+    <View style={styles.root}>
+      <ProgressRing
+        size={ringSize}
+        strokeWidth={8}
+        color={paused ? colors.textFaint : isFocus ? colors.accent : colors.success}
+        progress={timer.plannedMs === null ? 0 : elapsed / timer.plannedMs}>
+        <AppText maxFontSizeMultiplier={1} tabular accessibilityRole="timer" style={clockStyle}>
           {formatClock(Math.max(0, seconds))}
         </AppText>
+        <AppText variant="label" muted>
+          {isFocus ? (paused ? 'Session en pause' : 'Concentration') : paused ? 'Pause suspendue' : 'Pause'}
+        </AppText>
       </ProgressRing>
-      {task && <AppText style={styles.centered}>{task.title}</AppText>}
+      <View style={styles.task}>
+        {task && (
+          <AppText variant="heading" numberOfLines={2} style={styles.centered}>
+            {task.title}
+          </AppText>
+        )}
+        {isFocus && !willBeSaved && (
+          <AppText variant="caption" muted style={styles.centered}>
+            Une session est enregistrée à partir d’une minute.
+          </AppText>
+        )}
+      </View>
       <View style={styles.actions}>
+        <Button
+          style={styles.action}
+          variant="secondary"
+          icon="square"
+          label={willBeSaved ? 'Terminer' : 'Arrêter'}
+          onPress={() => void mutate((db) => finishTimer(db, timer, Date.now()))}
+        />
         <Button
           style={styles.action}
           icon={paused ? 'play' : 'pause'}
           label={paused ? 'Reprendre' : 'Pause'}
           onPress={togglePause}
         />
-        <Button
-          style={styles.action}
-          variant="secondary"
-          icon="stop"
-          label={willBeSaved ? 'Terminer' : 'Arrêter'}
-          onPress={() => mutate((db) => finishTimer(db, timer, Date.now()))}
-        />
       </View>
-      {isFocus && (
-        <AppText variant="caption" muted style={styles.centered}>
-          {willBeSaved
-            ? 'Si tu termines maintenant, le temps déjà passé est enregistré.'
-            : "Une session est enregistrée à partir d'une minute."}
-        </AppText>
-      )}
-    </Card>
+    </View>
   );
 }
 
+/** Grand affichage du temps, commun au réglage et au minuteur en marche. */
+export const clockStyle = { fontFamily: 'Geist_500Medium', fontSize: 52, lineHeight: 62, letterSpacing: -1.5 } as const;
+
 const styles = StyleSheet.create({
-  card: { alignItems: 'center', gap: spacing.lg, paddingVertical: spacing.xl },
-  clock: { fontSize: 44, lineHeight: 54, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  root: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xl, paddingHorizontal: gutter },
+  task: { minHeight: 44, gap: spacing.xs, justifyContent: 'center' },
   centered: { textAlign: 'center' },
   actions: { flexDirection: 'row', gap: spacing.md, alignSelf: 'stretch' },
-  action: { flex: 1 },
+  action: { flex: 1, minHeight: 54 },
 });

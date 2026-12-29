@@ -49,6 +49,12 @@ export function getHabit(db: Db, id: number): Promise<Habit | null> {
   return db.getFirstAsync<Habit>('SELECT * FROM habits WHERE id = ?', id);
 }
 
+/** Jours où l'habitude a été faite. */
+export async function listHabitDays(db: Db, id: number): Promise<DayKey[]> {
+  const rows = await db.getAllAsync<{ day: DayKey }>('SELECT day FROM habit_logs WHERE habit_id = ? ORDER BY day', id);
+  return rows.map((row) => row.day);
+}
+
 export async function saveHabit(
   db: Db,
   id: number | null,

@@ -1,7 +1,7 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Alert } from 'react-native';
 
+import { showToast } from '@/components/Overlays';
 import type { Db } from '@/database/types';
 import { syncReminders } from '@/services/notifications';
 
@@ -62,7 +62,7 @@ export function useMutation() {
       await write(db);
     } catch (error) {
       console.error(error);
-      Alert.alert('Enregistrement impossible', "La modification n'a pas pu être enregistrée. Réessaie.");
+      showToast({ tone: 'error', text: "La modification n'a pas pu être enregistrée. Réessaie." });
       return false;
     }
     notifyDataChanged();

@@ -2,9 +2,32 @@ import { getSetting, setSetting } from '@/database/settings';
 import type { Db } from '@/database/types';
 import { toDayKey } from '@/utils/dates';
 
-import { elapsedMs, endsAt, isFinished, MIN_SESSION_MS, type FocusTimer } from './timer';
+import { elapsedMs, endsAt, isFinished, MIN_SESSION_MS, type FocusPhase, type FocusTimer } from './timer';
 
 const TIMER_KEY = 'focus_timer';
+const RESULT_KEY = 'focus_result';
+
+/** Dernier minuteur terminé, affiché jusqu'à ce que l'utilisateur choisisse la suite. */
+export interface FocusResult {
+  phase: FocusPhase;
+  seconds: number;
+  endedAt: number;
+  taskId: number | null;
+}
+
+export async function getFocusResult(db: Db): Promise<FocusResult | null> {
+  const value = await getSetting(db, RESULT_KEY);
+  return value ? (JSON.parse(value) as FocusResult) : null;
+}
+
+export async function clearFocusResult(db: Db): Promise<void> {
+  await setSetting(db, RESULT_KEY, null);
+}
+
+export async function beginTimer(db: Db, timer: FocusTimer): Promise<void> {
+  await clearFocusResult(db);
+  await storeTimer(db, timer);
+}
 
 export interface FocusSession {
   id: number;
@@ -46,6 +69,16 @@ export async function finishTimer(db: Db, timer: FocusTimer, now: number): Promi
         timer.taskId,
       );
     }
+    const completed = isFinished(timer, now);
+    if (seconds > 0 || completed) {
+      const result: FocusResult = {
+        phase: timer.phase,
+        seconds: Math.floor(elapsed / 1000),
+        endedAt: now,
+        taskId: timer.taskId,
+      };
+      await setSetting(db, RESULT_KEY, JSON.stringify(result));
+    }
     await storeTimer(db, null);
   });
   return seconds;
@@ -54,6 +87,14 @@ export async function finishTimer(db: Db, timer: FocusTimer, now: number): Promi
 export async function getFocusSeconds(db: Db, day: string): Promise<number> {
   const row = await db.getFirstAsync<{ total: number }>(
     'SELECT COALESCE(SUM(duration_seconds), 0) AS total FROM focus_sessions WHERE day = ?',
+    day,
+  );
+  return row?.total ?? 0;
+}
+
+export async function countSessions(db: Db, day: string): Promise<number> {
+  const row = await db.getFirstAsync<{ total: number }>(
+    'SELECT COUNT(*) AS total FROM focus_sessions WHERE day = ?',
     day,
   );
   return row?.total ?? 0;

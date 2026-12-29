@@ -1,24 +1,33 @@
 import Constants from 'expo-constants';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking, StyleSheet } from 'react-native';
+import { AppState, Linking, StyleSheet, View } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
 
 import { AppText } from '@/components/AppText';
-import { Button } from '@/components/Button';
-import { Card } from '@/components/Card';
+import { FieldTitle } from '@/components/Form';
+import { Icon } from '@/components/Icon';
+import { ListRow, RowGroup } from '@/components/ListRow';
+import { confirmAction, showToast } from '@/components/Overlays';
 import { StackScreen } from '@/components/Screen';
+import { useMutation } from '@/hooks/useData';
+import { BackupError, createBackup, parseBackup, restoreBackup } from '@/services/backup';
+import { pickTextFile, shareTextFile } from '@/services/backupFile';
 import {
   getNotificationStatus, requestNotificationPermission, type NotificationStatus,
 } from '@/services/notifications';
-import { spacing } from '@/theme';
+import { colors, gutter, spacing } from '@/theme';
+import { toDayKey } from '@/utils/dates';
 
 const STATUS_TEXT: Record<NotificationStatus, string> = {
-  granted: 'Les notifications sont autorisées.',
-  denied: 'Les notifications sont bloquées. Autorise-les dans les réglages Android pour recevoir tes rappels.',
-  undetermined: "Autorise les notifications pour recevoir tes rappels et la fin des sessions Focus.",
-  unsupported: "Les notifications ne sont disponibles que dans l'application Android.",
+  granted: 'Autorisées',
+  denied: 'Bloquées. Touche ici pour ouvrir les réglages Android.',
+  undetermined: 'Touche ici pour recevoir tes rappels et la fin des sessions Focus.',
+  unsupported: "Disponibles seulement dans l'application Android.",
 };
 
 export default function SettingsScreen() {
+  const db = useSQLiteContext();
+  const mutate = useMutation();
   const [status, setStatus] = useState<NotificationStatus | null>(null);
   const refresh = useCallback(() => {
     void getNotificationStatus().then(setStatus);
@@ -33,32 +42,78 @@ export default function SettingsScreen() {
     return () => subscription.remove();
   }, [refresh]);
 
+  const openNotifications = () => {
+    if (status === 'undetermined') void requestNotificationPermission().then(setStatus);
+    else if (status !== 'unsupported') void Linking.openSettings();
+  };
+
+  const exportData = async () => {
+    try {
+      const now = new Date();
+      await shareTextFile(`MyDay-${toDayKey(now)}.json`, await createBackup(db, now));
+    } catch (error) {
+      console.warn(error);
+      showToast({ tone: 'error', text: "La sauvegarde n'a pas pu être créée." });
+    }
+  };
+
+  const importData = async () => {
+    try {
+      const content = await pickTextFile();
+      if (content === null) return;
+      const backup = parseBackup(content);
+      confirmAction({
+        title: 'Restaurer cette sauvegarde ?',
+        message: `Elle date du ${new Date(backup.exportedAt).toLocaleDateString('fr-FR')}. Toutes les données actuelles de MyDay seront remplacées.`,
+        confirmLabel: 'Restaurer',
+        onConfirm: () =>
+          void mutate((database) => restoreBackup(database, backup)).then((done) => {
+            if (done) showToast({ text: 'Données restaurées' });
+          }),
+      });
+    } catch (error) {
+      showToast({
+        tone: 'error',
+        text: error instanceof BackupError ? error.message : "Ce fichier n'a pas pu être lu.",
+      });
+    }
+  };
+
   return (
     <StackScreen>
-      <Card style={styles.card}>
-        <AppText variant="heading">Notifications</AppText>
-        {status && <AppText muted>{STATUS_TEXT[status]}</AppText>}
-        {status === 'undetermined' && (
-          <Button
-            label="Autoriser les notifications"
-            onPress={() => void requestNotificationPermission().then(setStatus)}
+      <View style={styles.section}>
+        <FieldTitle>Notifications</FieldTitle>
+        <RowGroup>
+          <ListRow
+            icon={status === 'denied' ? 'bell-off' : 'bell'}
+            label="Rappels"
+            detail={status ? STATUS_TEXT[status] : undefined}
+            onPress={openNotifications}
+            right={status === 'granted' ? <Icon name="check" color={colors.success} /> : undefined}
           />
-        )}
-        {(status === 'denied' || status === 'granted') && (
-          <Button
-            variant="secondary"
-            label="Ouvrir les réglages Android"
-            onPress={() => void Linking.openSettings()}
+        </RowGroup>
+      </View>
+      <View style={styles.section}>
+        <FieldTitle>Tes données</FieldTitle>
+        <RowGroup>
+          <ListRow
+            icon="upload"
+            label="Sauvegarder mes données"
+            detail="Crée un fichier à garder en lieu sûr."
+            onPress={() => void exportData()}
           />
-        )}
-      </Card>
-      <Card style={styles.card}>
-        <AppText variant="heading">Tes données</AppText>
-        <AppText muted>
-          {"Tout est enregistré uniquement sur ce téléphone : ni compte, ni envoi sur internet. Désinstaller l'application efface les données."}
+          <ListRow
+            icon="download"
+            label="Restaurer une sauvegarde"
+            detail="Remplace les données actuelles."
+            onPress={() => void importData()}
+          />
+        </RowGroup>
+        <AppText variant="caption" muted style={styles.note}>
+          {"Tout reste sur ce téléphone, sans compte ni envoi sur internet. Désinstaller l'application efface les données : pense à les sauvegarder avant."}
         </AppText>
-      </Card>
-      <AppText variant="caption" muted style={styles.version}>
+      </View>
+      <AppText variant="caption" style={styles.version}>
         MyDay {Constants.expoConfig?.version}
       </AppText>
     </StackScreen>
@@ -66,6 +121,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  card: { gap: spacing.md },
-  version: { textAlign: 'center' },
+  section: { paddingTop: spacing.lg },
+  note: { paddingHorizontal: gutter, paddingTop: spacing.md },
+  version: { paddingTop: spacing.xxl, textAlign: 'center', color: colors.textFaint },
 });

@@ -1,17 +1,30 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, withSpring, withTiming } from 'react-native-reanimated';
 
-import { colors, touchTarget } from '@/theme';
+import { colors, durations, radius, touchTarget } from '@/theme';
+
+import { Icon } from './Icon';
 
 interface CheckButtonProps {
   checked: boolean;
   label: string;
   onToggle: () => void;
+  /** Couleur une fois coché. */
   color?: string;
+  /** Contour avant d'être coché, par exemple selon la priorité. */
+  ringColor?: string;
+  size?: number;
 }
 
-export function CheckButton({ checked, label, onToggle, color = colors.accent }: CheckButtonProps) {
+export function CheckButton({
+  checked, label, onToggle, color = colors.accentFill, ringColor = colors.borderStrong, size = 22,
+}: CheckButtonProps) {
+  const fill = useAnimatedStyle(() => ({
+    opacity: withTiming(checked ? 1 : 0, { duration: durations.fast }),
+    transform: [{ scale: checked ? withSpring(1, { damping: 14, stiffness: 320 }) : withTiming(0.4) }],
+  }));
+  const shape = { width: size, height: size, borderRadius: radius.full };
   return (
     <Pressable
       accessibilityRole="checkbox"
@@ -23,11 +36,10 @@ export function CheckButton({ checked, label, onToggle, color = colors.accent }:
         onToggle();
       }}
       style={({ pressed }) => [styles.target, pressed && styles.pressed]}>
-      <Ionicons
-        name={checked ? 'checkmark-circle' : 'ellipse-outline'}
-        size={28}
-        color={checked ? color : colors.textMuted}
-      />
+      <View style={[shape, styles.ring, { borderColor: ringColor }]} />
+      <Animated.View style={[shape, styles.fill, { backgroundColor: color }, fill]}>
+        <Icon name="check" size={size * 0.64} color={colors.onAccent} />
+      </Animated.View>
     </Pressable>
   );
 }
@@ -35,4 +47,6 @@ export function CheckButton({ checked, label, onToggle, color = colors.accent }:
 const styles = StyleSheet.create({
   target: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
+  ring: { borderWidth: 1.75 },
+  fill: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
 });

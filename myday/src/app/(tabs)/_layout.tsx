@@ -1,19 +1,19 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { IconName } from '@/components/Button';
-import { colors, spacing } from '@/theme';
+import { Icon } from '@/components/Icon';
+import { colors, fonts, radius } from '@/theme';
 
 const TABS = [
-  { name: 'index', title: 'Accueil', icon: 'home' },
-  { name: 'tasks', title: 'Tâches', icon: 'checkbox' },
+  { name: 'index', title: 'Accueil', icon: 'house' },
+  { name: 'tasks', title: 'Tâches', icon: 'list-checks' },
   { name: 'agenda', title: 'Agenda', icon: 'calendar' },
   { name: 'habits', title: 'Habitudes', icon: 'repeat' },
   { name: 'focus', title: 'Focus', icon: 'timer' },
 ] as const;
 
-const TAB_BAR_HEIGHT = 60;
+const TAB_BAR_HEIGHT = 62;
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
@@ -22,15 +22,19 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         animation: 'fade',
-        tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: colors.textMuted,
+        // Les onglets cachés ne se redessinent pas : leurs données sont relues à leur retour.
+        freezeOnBlur: true,
+        tabBarActiveTintColor: colors.text,
+        tabBarInactiveTintColor: colors.textFaint,
         tabBarStyle: {
           height: TAB_BAR_HEIGHT + insets.bottom,
-          paddingTop: spacing.xs,
-          backgroundColor: colors.card,
+          paddingTop: 7,
+          backgroundColor: colors.background,
           borderTopColor: colors.border,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          elevation: 0,
         },
-        tabBarLabelStyle: { fontSize: 11, lineHeight: 15 },
+        tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 15, marginTop: 3 },
         tabBarAllowFontScaling: false,
       }}>
       {TABS.map(({ name, title, icon }) => (
@@ -41,7 +45,9 @@ export default function TabsLayout() {
             title,
             tabBarAccessibilityLabel: title,
             tabBarIcon: ({ focused }) => (
-              <Ionicons name={(focused ? icon : `${icon}-outline`) as IconName} size={23} color={focused ? colors.accent : colors.textMuted} />
+              <View style={[styles.icon, focused && styles.iconFocused]}>
+                <Icon name={icon} size={20} color={focused ? colors.accent : colors.textFaint} />
+              </View>
             ),
           }}
         />
@@ -49,3 +55,8 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  icon: { width: 52, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full },
+  iconFocused: { backgroundColor: colors.accentSoft },
+});

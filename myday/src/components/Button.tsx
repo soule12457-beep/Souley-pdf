@@ -1,24 +1,25 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
 import { colors, radius, spacing, touchTarget } from '@/theme';
 
 import { AppText } from './AppText';
-
-export type IconName = ComponentProps<typeof Ionicons>['name'];
+import { Icon, type IconName } from './Icon';
 
 interface ButtonProps {
   label: string;
   onPress: () => void;
   icon?: IconName;
-  variant?: 'primary' | 'secondary' | 'danger';
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
+const TEXT_COLORS = {
+  primary: colors.onAccent, secondary: colors.text, danger: colors.danger, ghost: colors.accent,
+} as const;
+
 export function Button({ label, onPress, icon, variant = 'primary', disabled = false, style }: ButtonProps) {
-  const color = { primary: colors.onAccent, secondary: colors.text, danger: colors.danger }[variant];
+  const color = disabled ? colors.textFaint : TEXT_COLORS[variant];
   return (
     <Pressable
       accessibilityRole="button"
@@ -28,13 +29,13 @@ export function Button({ label, onPress, icon, variant = 'primary', disabled = f
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        variant === 'primary' ? styles.primary : styles.secondary,
+        styles[variant],
         style,
         pressed && styles.pressed,
-        disabled && styles.disabled,
+        disabled && variant !== 'ghost' && styles.disabled,
       ]}>
-      {icon && <Ionicons name={icon} size={20} color={color} />}
-      <AppText variant="label" style={[styles.label, { color }]}>
+      {icon && <Icon name={icon} size={18} color={color} />}
+      <AppText variant="label" numberOfLines={2} style={[styles.label, { color }]}>
         {label}
       </AppText>
     </Pressable>
@@ -46,16 +47,20 @@ interface IconButtonProps {
   label: string;
   onPress: () => void;
   color?: string;
+  size?: number;
+  disabled?: boolean;
 }
 
-export function IconButton({ icon, label, onPress, color = colors.textMuted }: IconButtonProps) {
+export function IconButton({ icon, label, onPress, color = colors.textMuted, size = 21, disabled }: IconButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.iconButton, pressed && styles.iconPressed]}>
-      <Ionicons name={icon} size={24} color={color} />
+      <Icon name={icon} size={size} color={disabled ? colors.borderStrong : color} />
     </Pressable>
   );
 }
@@ -71,17 +76,19 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
   },
-  primary: { backgroundColor: colors.accent },
+  primary: { backgroundColor: colors.accentFill },
   secondary: { backgroundColor: colors.cardRaised },
+  danger: { backgroundColor: colors.dangerSoft },
+  ghost: { paddingHorizontal: spacing.sm },
   label: { flexShrink: 1, textAlign: 'center' },
-  pressed: { opacity: 0.8 },
-  disabled: { opacity: 0.4 },
+  pressed: { opacity: 0.75, transform: [{ scale: 0.985 }] },
+  disabled: { backgroundColor: colors.cardRaised },
   iconButton: {
-    width: touchTarget,
+    width: 44,
     height: touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.full,
+    borderRadius: radius.md,
   },
   iconPressed: { backgroundColor: colors.cardRaised },
 });

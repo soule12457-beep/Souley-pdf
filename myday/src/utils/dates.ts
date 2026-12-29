@@ -107,3 +107,34 @@ export function formatClock(totalSeconds: number): string {
   const rest = `${pad(Math.floor((totalSeconds % 3600) / 60))}:${pad(totalSeconds % 60)}`;
   return hours > 0 ? `${hours}:${rest}` : rest;
 }
+
+/** Nombre de jours de `from` à `to` (négatif si `to` est avant). */
+export function daysBetween(from: DayKey, to: DayKey): number {
+  // L'arrondi absorbe les jours de 23 ou 25 heures des changements d'heure.
+  return Math.round((fromDayKey(to).getTime() - fromDayKey(from).getTime()) / 86_400_000);
+}
+
+/** Lundi de la semaine qui contient `day`. */
+export const startOfWeek = (day: DayKey) => addDays(day, -weekdayIndex(day));
+
+export function toMinutes(time: string): number {
+  const [hours = 0, minutes = 0] = time.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+/** Heure 'HH:MM' à partir des minutes depuis minuit, bornée à la journée. */
+export function fromMinutes(minutes: number): string {
+  const value = Math.min(23 * 60 + 59, Math.max(0, minutes));
+  return `${pad(Math.floor(value / 60))}:${pad(value % 60)}`;
+}
+
+/** Jour court avec son nom : 'jeu. 31 décembre', ou Aujourd'hui, Demain, Hier. */
+export function formatDayMedium(day: DayKey, today: DayKey): string {
+  const short = formatDayShort(day, today);
+  return /^\d/.test(short) ? `${capitalize(WEEKDAYS[fromDayKey(day).getDay()]!.slice(0, 3))}. ${short}` : short;
+}
+
+/** Accord simple : `plural(2, 'tâche')` donne '2 tâches'. */
+export function plural(count: number, singular: string, many = `${singular}s`): string {
+  return `${count} ${count > 1 ? many : singular}`;
+}

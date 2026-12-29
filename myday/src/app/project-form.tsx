@@ -1,14 +1,17 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 
-import { DateField } from '@/components/DateTimeFields';
-import { ColorField, Field, FormScreen, TextField } from '@/components/Form';
+import { DateSheet } from '@/components/DateSheet';
+import { ColorField, FormScreen, NotesField, TitleField } from '@/components/Form';
+import { PropertyRow, RowGroup } from '@/components/ListRow';
 import { NotFound } from '@/components/NotFound';
+import { confirmDelete } from '@/components/Overlays';
 import { deleteProject, getProject, saveProject, type ProjectInput } from '@/features/projects/repository';
 import { useQuery } from '@/hooks/useData';
 import { useFormActions } from '@/hooks/useFormActions';
+import { useToday } from '@/hooks/useToday';
 import { defaultItemColor } from '@/theme';
-import { confirmDelete } from '@/utils/confirm';
+import { formatDayMedium } from '@/utils/dates';
 
 export default function ProjectFormScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
@@ -23,14 +26,20 @@ export default function ProjectFormScreen() {
 
 function ProjectForm({ id, initial }: { id: number | null; initial: ProjectInput }) {
   const router = useRouter();
-  const { busy, submit } = useFormActions();
+  const today = useToday();
   const [form, setForm] = useState(initial);
-  const update = (changes: Partial<ProjectInput>) => setForm((current) => ({ ...current, ...changes }));
+  const [dirty, setDirty] = useState(false);
+  const [choosingDate, setChoosingDate] = useState(false);
+  const { busy, submit } = useFormActions(dirty);
+  const update = (changes: Partial<ProjectInput>) => {
+    setDirty(true);
+    setForm((current) => ({ ...current, ...changes }));
+  };
 
   return (
     <FormScreen
       canSave={!busy && form.name.trim() !== ''}
-      onSave={() => submit((db) => saveProject(db, id, form, Date.now()))}
+      onSave={() => void submit((db) => saveProject(db, id, form, Date.now()))}
       onDelete={
         id === null
           ? undefined
@@ -43,7 +52,8 @@ function ProjectForm({ id, initial }: { id: number | null; initial: ProjectInput
                 );
               })
       }>
-      <TextField
+      <Stack.Screen options={{ title: id === null ? 'Nouveau projet' : 'Modifier le projet' }} />
+      <TitleField
         label="Nom"
         placeholder="Nom du projet"
         autoFocus={id === null}
@@ -51,21 +61,30 @@ function ProjectForm({ id, initial }: { id: number | null; initial: ProjectInput
         value={form.name}
         onChangeText={(name) => update({ name })}
       />
-      <TextField
+      <NotesField
         label="Description"
-        multiline
+        placeholder="À quoi sert ce projet ?"
         value={form.description}
         onChangeText={(description) => update({ description })}
       />
-      <Field label="Échéance (facultatif)">
-        <DateField
+      <RowGroup>
+        <PropertyRow
+          icon="calendar"
           label="Échéance"
-          value={form.due_date}
-          onChange={(due_date) => update({ due_date })}
+          value={form.due_date && formatDayMedium(form.due_date, today)}
+          placeholder="Aucune"
+          onPress={() => setChoosingDate(true)}
           onClear={() => update({ due_date: null })}
         />
-      </Field>
+      </RowGroup>
       <ColorField value={form.color} onChange={(color) => update({ color })} />
+      <DateSheet
+        visible={choosingDate}
+        onClose={() => setChoosingDate(false)}
+        title="Échéance"
+        value={form.due_date}
+        onChange={(due_date) => update({ due_date })}
+      />
     </FormScreen>
   );
 }

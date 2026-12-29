@@ -1,22 +1,25 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
-import { Card } from '@/components/Card';
-import { ProgressBar } from '@/components/Progress';
-import { colors, radius, spacing } from '@/theme';
-import { formatDayShort, type DayKey } from '@/utils/dates';
+import { Icon } from '@/components/Icon';
+import { ProgressRing } from '@/components/Progress';
+import { colors, gutter, spacing } from '@/theme';
+import { formatDayShort, plural, type DayKey } from '@/utils/dates';
 
 import type { Project } from './repository';
 
-export function describeProject(project: Project, today: DayKey): string {
+export function describeProject(project: Project, today: DayKey): { text: string; late: boolean } {
+  const left = project.total_tasks - project.done_tasks;
   const tasks =
-    project.total_tasks === 0 ? 'Aucune tâche' : `${project.done_tasks}/${project.total_tasks} tâches faites`;
-  if (project.completed_at !== null) return `${tasks} · Terminé`;
-  if (!project.due_date) return tasks;
+    project.total_tasks === 0 ? 'Aucune tâche'
+    : left === 0 ? 'Toutes les tâches sont faites'
+    : `${plural(left, 'tâche')} à faire`;
+  if (project.completed_at !== null) return { text: 'Terminé', late: false };
+  if (!project.due_date) return { text: tasks, late: false };
   const late = project.due_date < today;
-  return `${tasks} · ${late ? 'En retard : ' : 'Échéance : '}${formatDayShort(project.due_date, today)}`;
+  const day = formatDayShort(project.due_date, today).toLowerCase().replace(/^(?=\d)/, 'le ');
+  return { text: `${tasks} · ${late ? 'en retard depuis' : 'pour'} ${day}`, late };
 }
 
 export const projectProgress = (project: Project) =>
@@ -24,28 +27,47 @@ export const projectProgress = (project: Project) =>
 
 export function ProjectCard({ project, today }: { project: Project; today: DayKey }) {
   const router = useRouter();
+  const { text, late } = describeProject(project, today);
+  const done = project.completed_at !== null;
+  const progress = projectProgress(project);
   return (
-    <Card
-      style={styles.card}
-      onPress={() => router.push({ pathname: '/project/[id]', params: { id: project.id } })}>
-      <View style={styles.header}>
-        <View style={[styles.dot, { backgroundColor: project.color }]} />
-        <AppText numberOfLines={2} style={styles.name}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${project.name}, ${text}`}
+      onPress={() => router.push({ pathname: '/project/[id]', params: { id: project.id } })}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      <ProgressRing size={44} strokeWidth={4} progress={done ? 1 : progress} color={project.color}>
+        {done ? (
+          <Icon name="check" size={18} color={project.color} />
+        ) : (
+          <AppText variant="caption" tabular maxFontSizeMultiplier={1} style={styles.percent}>
+            {Math.round(progress * 100)}
+          </AppText>
+        )}
+      </ProgressRing>
+      <View style={styles.text}>
+        <AppText numberOfLines={2} style={done && { color: colors.textMuted }}>
           {project.name}
         </AppText>
-        <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+        <AppText variant="caption" muted style={late && { color: colors.danger }}>
+          {text}
+        </AppText>
       </View>
-      <ProgressBar progress={projectProgress(project)} color={project.color} />
-      <AppText variant="caption" muted>
-        {describeProject(project, today)}
-      </AppText>
-    </Card>
+      <Icon name="chevron-right" size={18} color={colors.textFaint} />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { gap: spacing.sm },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  dot: { width: 12, height: 12, borderRadius: radius.full },
-  name: { flex: 1 },
+  row: {
+    minHeight: 72,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingHorizontal: gutter,
+    paddingVertical: spacing.md,
+  },
+  pressed: { backgroundColor: colors.card },
+  percent: { fontSize: 12 },
+  text: { flex: 1, gap: 2 },
 });

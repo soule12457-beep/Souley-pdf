@@ -10,10 +10,11 @@ interface ProgressRingProps {
   /** Entre 0 et 1. */
   progress: number;
   strokeWidth?: number;
+  color?: string;
   children?: ReactNode;
 }
 
-export function ProgressRing({ size, progress, strokeWidth = 10, children }: ProgressRingProps) {
+export function ProgressRing({ size, progress, strokeWidth = 10, color = colors.accent, children }: ProgressRingProps) {
   const r = (size - strokeWidth) / 2;
   const length = 2 * Math.PI * r;
   const clamped = Math.min(1, Math.max(0, progress));
@@ -25,7 +26,7 @@ export function ProgressRing({ size, progress, strokeWidth = 10, children }: Pro
         {clamped > 0 && (
           <Circle
             {...common}
-            stroke={colors.accent}
+            stroke={color}
             strokeLinecap="round"
             strokeDasharray={[length, length]}
             strokeDashoffset={length * (1 - clamped)}
@@ -38,11 +39,17 @@ export function ProgressRing({ size, progress, strokeWidth = 10, children }: Pro
   );
 }
 
-export function ProgressBar({ progress, color = colors.accent }: { progress: number; color?: string }) {
+interface ProgressBarProps {
+  progress: number;
+  color?: string;
+  height?: number;
+}
+
+export function ProgressBar({ progress, color = colors.accent, height = 4 }: ProgressBarProps) {
   const percent = Math.round(Math.min(1, Math.max(0, progress)) * 100);
-  const animated = useAnimatedStyle(() => ({ width: withTiming(`${percent}%`, { duration: 250 }) }));
+  const animated = useAnimatedStyle(() => ({ width: withTiming(`${percent}%`, { duration: 300 }) }));
   return (
-    <View style={styles.track}>
+    <View style={[styles.track, { height }]}>
       <Animated.View style={[styles.fill, { backgroundColor: color }, animated]} />
     </View>
   );
@@ -50,6 +57,6 @@ export function ProgressBar({ progress, color = colors.accent }: { progress: num
 
 const styles = StyleSheet.create({
   ring: { alignItems: 'center', justifyContent: 'center' },
-  track: { height: 6, borderRadius: radius.full, backgroundColor: colors.border, overflow: 'hidden' },
+  track: { borderRadius: radius.full, backgroundColor: colors.pressed, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: radius.full },
 });

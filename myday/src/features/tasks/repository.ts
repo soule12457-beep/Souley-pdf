@@ -1,5 +1,6 @@
 import type { Db } from '@/database/types';
-import { toDayKey } from '@/utils/dates';
+import { addDays, toDayKey, type DayKey } from '@/utils/dates';
+import { occurrenceFrom, type Repeat } from '@/utils/recurrence';
 
 export type Priority = 0 | 1 | 2;
 
@@ -13,19 +14,34 @@ export interface Task {
   reminder_minutes: number | null;
   project_id: number | null;
   completed_at: number | null;
+  completed_day: string | null;
+  repeat: Repeat | null;
   project_name: string | null;
   project_color: string | null;
+  subtasks_total: number;
+  subtasks_done: number;
 }
+
+export interface Subtask {
+  id: number;
+  title: string;
+  done: boolean;
+}
+
+/** Sous-tâche en cours d'édition : `id` absent tant qu'elle n'est pas enregistrée. */
+export type SubtaskInput = Omit<Subtask, 'id'> & { id?: number };
 
 export type TaskInput = Pick<
   Task,
-  'title' | 'notes' | 'priority' | 'due_date' | 'due_time' | 'reminder_minutes' | 'project_id'
+  'title' | 'notes' | 'priority' | 'due_date' | 'due_time' | 'reminder_minutes' | 'project_id' | 'repeat'
 >;
 
 export type TaskFilter = 'today' | 'upcoming' | 'undated' | 'done';
 
 const SELECT = `SELECT t.id, t.title, t.notes, t.priority, t.due_date, t.due_time, t.reminder_minutes,
-  t.project_id, t.completed_at, p.name AS project_name, p.color AS project_color
+  t.project_id, t.completed_at, t.completed_day, t.repeat, p.name AS project_name, p.color AS project_color,
+  (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id) AS subtasks_total,
+  (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id AND s.done = 1) AS subtasks_done
   FROM tasks t LEFT JOIN projects p ON p.id = t.project_id`;
 
 const OPEN_ORDER = `ORDER BY t.due_date IS NULL, t.due_date, t.due_time IS NULL, t.due_time,
@@ -52,6 +68,18 @@ export function listTasks(db: Db, filter: TaskFilter, today: string): Promise<Ta
         `${SELECT} WHERE t.completed_at IS NOT NULL ORDER BY t.completed_at DESC LIMIT 200`,
       );
   }
+}
+
+export type TaskCounts = Record<Exclude<TaskFilter, 'done'>, number>;
+
+export async function countOpenTasks(db: Db, today: string): Promise<TaskCounts> {
+  const row = await db.getFirstAsync<TaskCounts>(
+    `SELECT COALESCE(SUM(due_date <= ?), 0) AS today, COALESCE(SUM(due_date > ?), 0) AS upcoming,
+       COALESCE(SUM(due_date IS NULL), 0) AS undated FROM tasks WHERE completed_at IS NULL`,
+    today,
+    today,
+  );
+  return row ?? { today: 0, upcoming: 0, undated: 0 };
 }
 
 /** Tâches de la journée pour l'accueil : en retard, prévues aujourd'hui, et celles d'aujourd'hui déjà faites. */
@@ -90,6 +118,14 @@ export function getTask(db: Db, id: number): Promise<Task | null> {
   return db.getFirstAsync<Task>(`${SELECT} WHERE t.id = ?`, id);
 }
 
+export async function listSubtasks(db: Db, taskId: number): Promise<Subtask[]> {
+  const rows = await db.getAllAsync<{ id: number; title: string; done: number }>(
+    'SELECT id, title, done FROM subtasks WHERE task_id = ? ORDER BY position, id',
+    taskId,
+  );
+  return rows.map((row) => ({ ...row, done: row.done === 1 }));
+}
+
 const values = (input: TaskInput) =>
   [
     input.title.trim(),
@@ -99,33 +135,127 @@ const values = (input: TaskInput) =>
     input.due_date ? input.due_time : null,
     input.due_date && input.due_time ? input.reminder_minutes : null,
     input.project_id,
+    input.due_date ? input.repeat : null,
   ] as const;
 
-export async function saveTask(db: Db, id: number | null, input: TaskInput, now: number): Promise<void> {
+/** Enregistre la tâche et renvoie son identifiant. */
+export async function saveTask(db: Db, id: number | null, input: TaskInput, now: number): Promise<number> {
   if (id === null) {
-    await db.runAsync(
-      `INSERT INTO tasks (title, notes, priority, due_date, due_time, reminder_minutes, project_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    const { lastInsertRowId } = await db.runAsync(
+      `INSERT INTO tasks (title, notes, priority, due_date, due_time, reminder_minutes, project_id, repeat,
+         repeat_anchor, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ...values(input),
+      input.due_date,
       now,
     );
-  } else {
-    await db.runAsync(
-      `UPDATE tasks SET title = ?, notes = ?, priority = ?, due_date = ?, due_time = ?,
-         reminder_minutes = ?, project_id = ? WHERE id = ?`,
-      ...values(input),
-      id,
-    );
+    return lastInsertRowId;
   }
-}
-
-export async function setTaskDone(db: Db, id: number, done: boolean, now: number): Promise<void> {
   await db.runAsync(
-    'UPDATE tasks SET completed_at = ?, completed_day = ? WHERE id = ?',
-    done ? now : null,
-    done ? toDayKey(new Date(now)) : null,
+    // Le jour de référence d'une répétition ne change que si l'utilisateur déplace la tâche.
+    `UPDATE tasks SET repeat_anchor = CASE WHEN due_date IS ? THEN repeat_anchor ELSE ? END,
+       title = ?, notes = ?, priority = ?, due_date = ?, due_time = ?,
+       reminder_minutes = ?, project_id = ?, repeat = ? WHERE id = ?`,
+    input.due_date,
+    input.due_date,
+    ...values(input),
     id,
   );
+  return id;
+}
+
+/** Enregistre la tâche et remplace la liste de ses sous-tâches. */
+export async function saveTaskWithSubtasks(
+  db: Db,
+  id: number | null,
+  input: TaskInput,
+  subtasks: SubtaskInput[],
+  now: number,
+): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    const taskId = await saveTask(db, id, input, now);
+    await db.runAsync('DELETE FROM subtasks WHERE task_id = ?', taskId);
+    const kept = subtasks.filter((subtask) => subtask.title.trim() !== '');
+    for (const [position, subtask] of kept.entries()) {
+      await db.runAsync(
+        'INSERT INTO subtasks (task_id, title, done, position) VALUES (?, ?, ?, ?)',
+        taskId,
+        subtask.title.trim(),
+        subtask.done ? 1 : 0,
+        position,
+      );
+    }
+  });
+}
+
+interface RepeatRow {
+  due_date: string | null;
+  repeat: Repeat | null;
+  repeat_anchor: string | null;
+  next_task_id: number | null;
+}
+
+/**
+ * Coche ou décoche une tâche. Cocher une tâche répétée crée la suivante ;
+ * la décocher retire cette suivante si elle n'est pas encore faite.
+ */
+export async function setTaskDone(db: Db, id: number, done: boolean, now: number): Promise<void> {
+  const today = toDayKey(new Date(now));
+  await db.withTransactionAsync(async () => {
+    const row = await db.getFirstAsync<RepeatRow>(
+      'SELECT due_date, repeat, repeat_anchor, next_task_id FROM tasks WHERE id = ?',
+      id,
+    );
+    if (!row) return;
+    await db.runAsync(
+      'UPDATE tasks SET completed_at = ?, completed_day = ? WHERE id = ?',
+      done ? now : null,
+      done ? today : null,
+      id,
+    );
+    if (done && row.repeat && row.due_date) await createNextTask(db, id, row, row.repeat, row.due_date, today, now);
+    if (!done && row.next_task_id !== null) {
+      const next = await db.getFirstAsync<{ repeat: Repeat | null }>(
+        'SELECT repeat FROM tasks WHERE id = ? AND completed_at IS NULL',
+        row.next_task_id,
+      );
+      if (next) {
+        await db.runAsync('DELETE FROM tasks WHERE id = ?', row.next_task_id);
+        await db.runAsync('UPDATE tasks SET repeat = ? WHERE id = ?', next.repeat, id);
+      }
+      await db.runAsync('UPDATE tasks SET next_task_id = NULL WHERE id = ?', id);
+    }
+  });
+}
+
+async function createNextTask(
+  db: Db, id: number, row: RepeatRow, repeat: Repeat, dueDate: DayKey, today: DayKey, now: number,
+): Promise<void> {
+  // Une tâche faite en retard reprend après aujourd'hui, sans recréer les jours manqués.
+  const after = dueDate > today ? dueDate : today;
+  const nextDay = occurrenceFrom(row.repeat_anchor ?? dueDate, repeat, addDays(after, 1));
+  const { lastInsertRowId: nextId } = await db.runAsync(
+    `INSERT INTO tasks (title, notes, priority, due_date, due_time, reminder_minutes, project_id, repeat,
+       repeat_anchor, created_at)
+     SELECT title, notes, priority, ?, due_time, reminder_minutes, project_id, repeat, repeat_anchor, ?
+     FROM tasks WHERE id = ?`,
+    nextDay,
+    now,
+    id,
+  );
+  await db.runAsync(
+    'INSERT INTO subtasks (task_id, title, position) SELECT ?, title, position FROM subtasks WHERE task_id = ?',
+    nextId,
+    id,
+  );
+  await db.runAsync('UPDATE tasks SET repeat = NULL, next_task_id = ? WHERE id = ?', nextId, id);
+}
+
+/** Change le jour d'une ou plusieurs tâches, sans toucher au reste. */
+export async function moveTasks(db: Db, ids: number[], day: DayKey): Promise<void> {
+  if (ids.length === 0) return;
+  const marks = ids.map(() => '?').join(', ');
+  await db.runAsync(`UPDATE tasks SET due_date = ? WHERE id IN (${marks})`, day, ...ids);
 }
 
 export async function deleteTask(db: Db, id: number): Promise<void> {

@@ -49,3 +49,53 @@ export async function getStats(db: Db, today: DayKey, count: number): Promise<Da
     };
   });
 }
+
+export interface ProjectFocus {
+  name: string;
+  color: string;
+  seconds: number;
+}
+
+/** Temps de Focus par projet, du plus long au plus court. */
+export async function getFocusByProject(db: Db, from: DayKey, to: DayKey): Promise<ProjectFocus[]> {
+  return db.getAllAsync<ProjectFocus>(
+    `SELECT COALESCE(p.name, 'Sans projet') AS name, COALESCE(p.color, '#80838F') AS color,
+       SUM(s.duration_seconds) AS seconds
+     FROM focus_sessions s LEFT JOIN tasks t ON t.id = s.task_id LEFT JOIN projects p ON p.id = t.project_id
+     WHERE s.day BETWEEN ? AND ? GROUP BY p.id ORDER BY seconds DESC`,
+    from,
+    to,
+  );
+}
+
+export interface HabitRate {
+  id: number;
+  name: string;
+  color: string;
+  done: number;
+  planned: number;
+}
+
+/** Réussite de chaque habitude sur la période, depuis sa création. */
+export async function getHabitRates(db: Db, today: DayKey, count: number): Promise<HabitRate[]> {
+  const days = lastDays(today, count);
+  const habits = await db.getAllAsync<{
+    id: number; name: string; color: string; weekdays: string; start_day: string;
+  }>('SELECT id, name, color, weekdays, start_day FROM habits ORDER BY id');
+  const logs = await db.getAllAsync<{ habit_id: number; day: string }>(
+    'SELECT habit_id, day FROM habit_logs WHERE day BETWEEN ? AND ?',
+    days[0]!,
+    today,
+  );
+  const logged = new Set(logs.map((row) => `${row.habit_id}|${row.day}`));
+  return habits
+    .map(({ id, name, color, weekdays, start_day }) => {
+      const planned = days.filter((day) => day >= start_day && isScheduled(weekdays, day));
+      return {
+        id, name, color,
+        planned: planned.length,
+        done: planned.filter((day) => logged.has(`${id}|${day}`)).length,
+      };
+    })
+    .filter((habit) => habit.planned > 0);
+}

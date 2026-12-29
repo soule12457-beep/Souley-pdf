@@ -1,34 +1,49 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, View } from 'react-native';
 
-import { colors, spacing } from '@/theme';
+import { colors, gutter, radius, spacing } from '@/theme';
 
 import { AppText } from './AppText';
-import { Button, type IconName } from './Button';
-import { Card } from './Card';
+import { Button } from './Button';
+import { Icon, type IconName } from './Icon';
 
 interface EmptyStateProps {
   icon: IconName;
-  message: string;
+  title: string;
+  message?: string;
   action?: { label: string; onPress: () => void };
 }
 
-export function EmptyState({ icon, message, action }: EmptyStateProps) {
+export function EmptyState({ icon, title, message, action }: EmptyStateProps) {
   return (
-    <Card style={styles.card}>
-      <View style={styles.row}>
-        <Ionicons name={icon} size={22} color={colors.textMuted} />
-        <AppText muted style={styles.message}>
+    <View style={styles.root}>
+      <View style={styles.icon}>
+        <Icon name={icon} size={24} color={colors.accent} />
+      </View>
+      <AppText variant="heading" style={styles.centered}>
+        {title}
+      </AppText>
+      {message && (
+        <AppText variant="label" muted style={[styles.centered, styles.message]}>
           {message}
         </AppText>
-      </View>
-      {action && <Button variant="secondary" label={action.label} onPress={action.onPress} />}
-    </Card>
+      )}
+      {action && <Button variant="secondary" icon="plus" label={action.label} onPress={action.onPress} style={styles.action} />}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { gap: spacing.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  message: { flex: 1 },
+  root: { alignItems: 'center', gap: spacing.xs, paddingHorizontal: gutter, paddingVertical: 40 },
+  icon: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.accentSoft,
+  },
+  centered: { textAlign: 'center' },
+  message: { maxWidth: 290 },
+  action: { marginTop: spacing.lg },
 });

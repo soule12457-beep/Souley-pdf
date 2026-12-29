@@ -1,14 +1,12 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { colors, spacing } from '@/theme';
-import { formatDayShort, WEEKDAY_INITIALS, weekdayIndex, type DayKey } from '@/utils/dates';
+import { colors, gutter } from '@/theme';
+import { formatDayMedium, formatDayShort, WEEKDAY_INITIALS, weekdayIndex, type DayKey } from '@/utils/dates';
 
 import { AppText } from './AppText';
-import { Card } from './Card';
 
 interface BarChartProps {
-  title: string;
   /** Résumé de la période, affiché tant qu'aucun jour n'est sélectionné. */
   summary: string;
   data: { day: DayKey; value: number }[];
@@ -16,26 +14,21 @@ interface BarChartProps {
   today: DayKey;
 }
 
-const HEIGHT = 96;
+const HEIGHT = 132;
 
 /** Une barre par jour. Toucher une barre affiche sa valeur exacte. */
-export function BarChart({ title, summary, data, formatValue, today }: BarChartProps) {
+export function BarChart({ summary, data, formatValue, today }: BarChartProps) {
   const [selectedDay, setSelectedDay] = useState<DayKey | null>(null);
   const selected = data.find((item) => item.day === selectedDay);
   const max = Math.max(...data.map((item) => item.value), 0);
   const showInitials = data.length <= 7;
 
   return (
-    <Card style={styles.card}>
-      <View>
-        <AppText variant="label" muted>
-          {title}
-        </AppText>
-        <AppText variant="heading">
-          {selected ? `${formatDayShort(selected.day, today)} : ${formatValue(selected.value)}` : summary}
-        </AppText>
-      </View>
-      <View style={styles.plot}>
+    <View style={styles.root}>
+      <AppText variant="caption" muted accessibilityLiveRegion="polite">
+        {selected ? `${formatDayMedium(selected.day, today)} : ${formatValue(selected.value)}` : summary}
+      </AppText>
+      <View style={[styles.plot, { gap: showInitials ? 10 : 2 }]}>
         {data.map((item) => (
           <Pressable
             key={item.day}
@@ -54,41 +47,39 @@ export function BarChart({ title, summary, data, formatValue, today }: BarChartP
           </Pressable>
         ))}
       </View>
-      <View style={styles.axis}>
+      <View style={[styles.axis, { gap: showInitials ? 10 : 2 }]}>
         {showInitials ? (
           data.map((item) => (
-            <AppText key={item.day} variant="caption" muted style={styles.initial}>
+            <AppText
+              key={item.day}
+              variant="caption"
+              style={[styles.initial, item.day === today && { color: colors.text }]}>
               {WEEKDAY_INITIALS[weekdayIndex(item.day)]}
             </AppText>
           ))
         ) : (
           <>
-            <AppText variant="caption" muted>
+            <AppText variant="caption" style={styles.axisText}>
               {formatDayShort(data[0]!.day, today)}
             </AppText>
-            <AppText variant="caption" muted>
+            <AppText variant="caption" style={styles.axisText}>
               {"Aujourd'hui"}
             </AppText>
           </>
         )}
       </View>
-    </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { gap: spacing.md },
-  plot: {
-    height: HEIGHT,
-    flexDirection: 'row',
-    gap: 2,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
+  root: { gap: 10, paddingHorizontal: gutter },
+  plot: { height: HEIGHT, flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border },
   column: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'flex-end' },
   bar: { width: '100%', maxWidth: 24, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: colors.accent },
   visibleBar: { minHeight: 3 },
-  dimmed: { opacity: 0.4 },
-  axis: { flexDirection: 'row', justifyContent: 'space-between', gap: 2, marginTop: -spacing.xs },
-  initial: { flex: 1, textAlign: 'center' },
+  dimmed: { opacity: 0.35 },
+  axis: { flexDirection: 'row', justifyContent: 'space-between' },
+  axisText: { color: colors.textFaint },
+  initial: { flex: 1, textAlign: 'center', color: colors.textFaint },
 });

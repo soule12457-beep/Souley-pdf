@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
-import { colors, itemColors, radius, spacing, touchTarget } from '@/theme';
+import { colors, fonts, gutter, itemColors, radius, spacing } from '@/theme';
 
 import { AppText } from './AppText';
 import { Button } from './Button';
+import { Icon } from './Icon';
 
 const HEADER_HEIGHT = 56;
 
@@ -15,11 +15,12 @@ interface FormScreenProps {
   children: ReactNode;
   canSave: boolean;
   onSave: () => void;
+  saveLabel?: string;
   onDelete?: () => void;
 }
 
 /** Formulaire défilant ; les boutons restent visibles au-dessus du clavier. */
-export function FormScreen({ children, canSave, onSave, onDelete }: FormScreenProps) {
+export function FormScreen({ children, canSave, onSave, saveLabel = 'Enregistrer', onDelete }: FormScreenProps) {
   const insets = useSafeAreaInsets();
   // La barre de navigation Android est cachée derrière le clavier : inutile de lui garder une place.
   const bottomInset = useKeyboardVisible() ? 0 : insets.bottom;
@@ -32,69 +33,83 @@ export function FormScreen({ children, canSave, onSave, onDelete }: FormScreenPr
         {children}
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: bottomInset + spacing.md }]}>
-        {onDelete && <Button variant="danger" icon="trash-outline" label="Supprimer" onPress={onDelete} />}
-        <Button label="Enregistrer" disabled={!canSave} onPress={onSave} style={styles.save} />
+        {onDelete && <Button variant="danger" icon="trash-2" label="Supprimer" onPress={onDelete} />}
+        <Button label={saveLabel} disabled={!canSave} onPress={onSave} style={styles.save} />
       </View>
     </KeyboardAvoidingView>
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+const inputProps = {
+  placeholderTextColor: colors.textFaint,
+  selectionColor: colors.accentFill,
+  cursorColor: colors.accent,
+  maxFontSizeMultiplier: 1.3,
+} as const;
+
+/** Titre de l'élément, en grand et sans cadre. */
+export function TitleField({ label, ...props }: TextInputProps & { label: string }) {
+  return <TextInput accessibilityLabel={label} {...inputProps} style={styles.titleInput} {...props} />;
+}
+
+/** Texte libre sans cadre, pour les notes et descriptions. */
+export function NotesField({ label, ...props }: TextInputProps & { label: string }) {
+  return <TextInput accessibilityLabel={label} multiline {...inputProps} style={styles.notesInput} {...props} />;
+}
+
+export function PlainInput({ label, style, ...props }: TextInputProps & { label: string }) {
+  return <TextInput accessibilityLabel={label} {...inputProps} style={[styles.plainInput, style]} {...props} />;
+}
+
+export function FieldTitle({ children }: { children: string }) {
   return (
-    <View style={styles.field}>
-      <AppText variant="label" muted>
-        {label}
-      </AppText>
+    <AppText variant="label" muted style={styles.fieldTitle}>
       {children}
-      {hint && (
-        <AppText variant="caption" muted>
-          {hint}
-        </AppText>
-      )}
-    </View>
+    </AppText>
   );
 }
 
-export function TextField({ label, multiline, ...props }: TextInputProps & { label: string }) {
+export function Hint({ children, tone }: { children: string; tone?: 'danger' }) {
   return (
-    <Field label={label}>
-      <TextInput
-        accessibilityLabel={label}
-        placeholderTextColor={colors.textMuted}
-        selectionColor={colors.accent}
-        cursorColor={colors.accent}
-        maxFontSizeMultiplier={1.4}
-        multiline={multiline}
-        style={[styles.input, multiline && styles.multiline]}
-        {...props}
-      />
-    </Field>
+    <AppText
+      variant="caption"
+      muted
+      accessibilityLiveRegion="polite"
+      style={[styles.hint, tone === 'danger' && { color: colors.danger }]}>
+      {children}
+    </AppText>
   );
 }
 
 export function ColorField({ value, onChange }: { value: string; onChange: (color: string) => void }) {
   return (
-    <Field label="Couleur">
+    <View>
+      <FieldTitle>Couleur</FieldTitle>
       <View style={styles.swatches}>
-        {itemColors.map((color) => (
-          <Pressable
-            key={color.value}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: value === color.value }}
-            accessibilityLabel={color.label}
-            onPress={() => onChange(color.value)}
-            style={[styles.swatch, { backgroundColor: color.value }]}>
-            {value === color.value && <Ionicons name="checkmark" size={22} color={colors.background} />}
-          </Pressable>
-        ))}
+        {itemColors.map((color) => {
+          const selected = value === color.value;
+          return (
+            <Pressable
+              key={color.value}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selected }}
+              accessibilityLabel={color.label}
+              onPress={() => onChange(color.value)}
+              style={[styles.swatch, { borderColor: selected ? color.value : 'transparent' }]}>
+              <View style={[styles.swatchFill, { backgroundColor: color.value }]}>
+                {selected && <Icon name="check" size={18} color={colors.onAccent} />}
+              </View>
+            </Pressable>
+          );
+        })}
       </View>
-    </Field>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, gap: spacing.xl, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  content: { gap: spacing.lg, paddingBottom: spacing.xl, width: '100%', maxWidth: 640, alignSelf: 'center' },
   footer: {
     flexDirection: 'row',
     gap: spacing.md,
@@ -104,25 +119,37 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   save: { flex: 1 },
-  field: { gap: spacing.sm },
-  input: {
-    minHeight: touchTarget,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
+  titleInput: {
+    paddingHorizontal: gutter,
+    paddingTop: spacing.sm,
+    paddingBottom: 0,
+    fontFamily: fonts.semibold,
+    fontSize: 22,
+    letterSpacing: -0.4,
     color: colors.text,
+  },
+  notesInput: {
+    minHeight: 48,
+    paddingHorizontal: gutter,
+    paddingVertical: spacing.xs,
+    textAlignVertical: 'top',
+    fontFamily: fonts.regular,
     fontSize: 16,
+    lineHeight: 22,
+    color: colors.textMuted,
   },
-  multiline: { minHeight: 88, textAlignVertical: 'top' },
-  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  swatch: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
+  plainInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 48,
+    paddingVertical: spacing.sm,
+    fontFamily: fonts.regular,
+    fontSize: 16,
+    color: colors.text,
   },
+  fieldTitle: { paddingHorizontal: gutter, paddingBottom: spacing.sm },
+  hint: { paddingHorizontal: gutter, marginTop: -spacing.sm },
+  swatches: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: gutter, maxWidth: 380 },
+  swatch: { padding: 3, borderWidth: 2, borderRadius: radius.full },
+  swatchFill: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full },
 });

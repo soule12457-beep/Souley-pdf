@@ -1,7 +1,8 @@
 # MyDay
 
 Application Android personnelle : tâches, agenda, habitudes, minuteur Focus, projets et statistiques.
-Elle fonctionne hors connexion, sans compte ; les données restent sur le téléphone (SQLite).
+Elle fonctionne hors connexion, sans compte ; les données restent sur le téléphone (SQLite) et peuvent
+être sauvegardées dans un fichier depuis les réglages.
 
 ## Commandes
 
@@ -37,11 +38,17 @@ src/
 ├── components/  composants réutilisables
 ├── features/    un dossier par module : accès aux données, logique, affichage
 ├── database/    migrations SQLite et réglages
-├── services/    notifications (le plan des rappels est recalculé depuis la base)
+├── services/    notifications (le plan des rappels est recalculé depuis la base), sauvegarde
 ├── hooks/       lecture et écriture des données, date du jour
-├── theme/       couleurs, espacements
-└── utils/       dates, confirmations
+├── theme/       couleurs, polices, espacements, durées d'animation
+└── utils/       dates, répétitions
 ```
 
 Pour modifier la structure de la base, ajouter une migration à la fin de `src/database/migrations.ts`
 sans toucher aux précédentes : les données déjà enregistrées sont ainsi conservées.
+
+## Apparence
+
+Les écrans n'utilisent que les couleurs, polices et espacements de `src/theme/index.ts`.
+La police est Geist ; les icônes viennent de Lucide, réduites à celles utilisées
+(`assets/fonts/lucide.ttf` et `src/components/iconGlyphs.ts`).

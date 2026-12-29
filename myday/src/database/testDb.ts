@@ -2,7 +2,7 @@ import type { Db } from './types';
 import { migrate } from './migrations';
 
 /** Vraie base SQLite en mémoire, réservée aux tests. */
-export async function createTestDb(): Promise<Db> {
+export async function createTestDb(schema?: number): Promise<Db> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
   const raw = new DatabaseSync(':memory:');
@@ -28,6 +28,6 @@ export async function createTestDb(): Promise<Db> {
     },
   } as unknown as Db;
 
-  await migrate(db);
+  await migrate(db, schema);
   return db;
 }

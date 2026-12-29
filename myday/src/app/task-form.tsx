@@ -1,32 +1,33 @@
-import { useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 
-import { ChipGroup } from '@/components/Chip';
-import { DateField, TimeField } from '@/components/DateTimeFields';
-import { Field, FormScreen, TextField } from '@/components/Form';
+import { Button } from '@/components/Button';
+import { FormScreen, NotesField, TitleField } from '@/components/Form';
 import { NotFound } from '@/components/NotFound';
-import { ReminderField } from '@/components/ReminderField';
+import { confirmDelete } from '@/components/Overlays';
+import { beginTimer, getStoredTimer } from '@/features/focus/repository';
+import { startTimer } from '@/features/focus/timer';
 import { listProjects, type Project } from '@/features/projects/repository';
-import { deleteTask, getTask, saveTask, type Priority, type TaskInput } from '@/features/tasks/repository';
+import {
+  deleteTask, getTask, listSubtasks, saveTaskWithSubtasks, type SubtaskInput, type TaskInput,
+} from '@/features/tasks/repository';
+import { SubtaskEditor } from '@/features/tasks/SubtaskEditor';
+import { TaskFields } from '@/features/tasks/TaskFields';
 import { useQuery } from '@/hooks/useData';
 import { useFormActions } from '@/hooks/useFormActions';
-import { confirmDelete } from '@/utils/confirm';
 
-const PRIORITIES: { value: Priority; label: string }[] = [
-  { value: 0, label: 'Normale' },
-  { value: 1, label: 'Moyenne' },
-  { value: 2, label: 'Haute' },
-];
+const FOCUS_MINUTES = 25;
 
 export default function TaskFormScreen() {
-  const params = useLocalSearchParams<{ id?: string; day?: string; projectId?: string }>();
+  const params = useLocalSearchParams<{ id?: string; day?: string; projectId?: string; draft?: string }>();
   const id = params.id ? Number(params.id) : null;
   const task = useQuery(getTask, id ?? -1);
+  const subtasks = useQuery(listSubtasks, id ?? -1);
   const projects = useQuery(listProjects);
 
-  if (task === undefined || !projects) return null;
+  if (task === undefined || !subtasks || !projects) return null;
   if (id !== null && task === null) return <NotFound />;
-  const initial: TaskInput = task ?? {
+  const empty: TaskInput = {
     title: '',
     notes: '',
     priority: 0,
@@ -34,20 +35,49 @@ export default function TaskFormScreen() {
     due_time: null,
     reminder_minutes: null,
     project_id: params.projectId ? Number(params.projectId) : null,
+    repeat: null,
   };
-  return <TaskForm id={id} initial={initial} projects={projects} />;
+  // Brouillon commencé dans l'ajout express.
+  const draft = params.draft ? (JSON.parse(params.draft) as TaskInput) : null;
+  const available = projects.filter((project) => project.completed_at === null || project.id === task?.project_id);
+  return (
+    <TaskForm
+      key={id ?? 'new'}
+      id={id}
+      isOpen={task?.completed_at === null}
+      initial={task ?? draft ?? empty}
+      initialSubtasks={subtasks}
+      projects={available}
+    />
+  );
 }
 
-function TaskForm({ id, initial, projects }: { id: number | null; initial: TaskInput; projects: Project[] }) {
-  const { busy, submit } = useFormActions();
+interface TaskFormProps {
+  id: number | null;
+  isOpen: boolean;
+  initial: TaskInput;
+  initialSubtasks: SubtaskInput[];
+  projects: Project[];
+}
+
+function TaskForm({ id, isOpen, initial, initialSubtasks, projects }: TaskFormProps) {
+  const router = useRouter();
   const [form, setForm] = useState(initial);
-  const update = (changes: Partial<TaskInput>) => setForm((current) => ({ ...current, ...changes }));
-  const available = projects.filter((project) => project.completed_at === null || project.id === initial.project_id);
+  const [subtasks, setSubtasks] = useState(initialSubtasks);
+  const [dirty, setDirty] = useState(false);
+  const { busy, submit } = useFormActions(dirty);
+  const timer = useQuery(getStoredTimer);
+  const update = (changes: Partial<TaskInput>) => {
+    setDirty(true);
+    setForm((current) => ({ ...current, ...changes }));
+  };
+  const save = (close?: () => void) =>
+    submit((db) => saveTaskWithSubtasks(db, id, form, subtasks, Date.now()), close);
 
   return (
     <FormScreen
       canSave={!busy && form.title.trim() !== ''}
-      onSave={() => submit((db) => saveTask(db, id, form, Date.now()))}
+      onSave={() => void save()}
       onDelete={
         id === null
           ? undefined
@@ -56,51 +86,48 @@ function TaskForm({ id, initial, projects }: { id: number | null; initial: TaskI
                 void submit((db) => deleteTask(db, id));
               })
       }>
-      <TextField
+      <Stack.Screen options={{ title: id === null ? 'Nouvelle tâche' : 'Tâche' }} />
+      <TitleField
         label="Titre"
         placeholder="Que dois-tu faire ?"
-        autoFocus={id === null}
+        autoFocus={id === null && form.title === ''}
         maxLength={200}
+        multiline
+        submitBehavior="blurAndSubmit"
         value={form.title}
         onChangeText={(title) => update({ title })}
       />
-      <Field label="Date">
-        <DateField
-          label="Date"
-          value={form.due_date}
-          onChange={(due_date) => update({ due_date })}
-          onClear={() => update({ due_date: null, due_time: null, reminder_minutes: null })}
+      <NotesField
+        label="Notes"
+        placeholder="Ajouter des notes"
+        value={form.notes}
+        onChangeText={(notes) => update({ notes })}
+      />
+      <TaskFields form={form} projects={projects} onChange={update} />
+      <SubtaskEditor
+        value={subtasks}
+        onChange={(next) => {
+          setDirty(true);
+          setSubtasks(next);
+        }}
+      />
+      {id !== null && isOpen && timer === null && (
+        <Button
+          variant="ghost"
+          icon="timer"
+          label={`Se concentrer ${FOCUS_MINUTES} min sur cette tâche`}
+          disabled={busy || form.title.trim() === ''}
+          onPress={() =>
+            void submit(
+              async (db) => {
+                await saveTaskWithSubtasks(db, id, form, subtasks, Date.now());
+                await beginTimer(db, startTimer('focus', FOCUS_MINUTES * 60_000, id, Date.now()));
+              },
+              () => router.dismissTo('/focus'),
+            )
+          }
         />
-      </Field>
-      {form.due_date && (
-        <Field label="Heure" hint={form.due_time ? undefined : 'Choisis une heure pour pouvoir ajouter un rappel.'}>
-          <TimeField
-            label="Heure"
-            value={form.due_time}
-            onChange={(due_time) => update({ due_time })}
-            onClear={() => update({ due_time: null, reminder_minutes: null })}
-          />
-        </Field>
       )}
-      {form.due_date && form.due_time && (
-        <ReminderField value={form.reminder_minutes} onChange={(reminder_minutes) => update({ reminder_minutes })} />
-      )}
-      <Field label="Priorité">
-        <ChipGroup options={PRIORITIES} value={form.priority} onChange={(priority) => update({ priority })} />
-      </Field>
-      {available.length > 0 && (
-        <Field label="Projet">
-          <ChipGroup
-            options={[
-              { value: null, label: 'Aucun' },
-              ...available.map((project) => ({ value: project.id, label: project.name, color: project.color })),
-            ]}
-            value={form.project_id}
-            onChange={(project_id) => update({ project_id })}
-          />
-        </Field>
-      )}
-      <TextField label="Notes" multiline value={form.notes} onChangeText={(notes) => update({ notes })} />
     </FormScreen>
   );
 }
