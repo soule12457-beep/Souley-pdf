@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
 import { Button, IconButton } from '@/components/Button';
@@ -49,7 +50,9 @@ export default function FocusScreen() {
   const router = useRouter();
   const today = useToday();
   const mutate = useMutation();
-  const { width, height } = useWindowDimensions();
+  const { width, height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const height = windowHeight - insets.top - insets.bottom;
   const timer = useQuery(getStoredTimer);
   const result = useQuery(getFocusResult);
   const focusSeconds = useQuery(getFocusSeconds, today);

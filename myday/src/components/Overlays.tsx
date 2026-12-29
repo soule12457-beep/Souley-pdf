@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { colors, durations, gutter, radius, spacing } from '@/theme';
 
 import { AppText } from './AppText';
@@ -63,6 +64,7 @@ const TOAST_BOTTOM = 76;
 
 function Toast() {
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardVisible();
   const toast = useSyncExternalStore(toastStore.subscribe, toastStore.get, toastStore.get);
 
   useEffect(() => {
@@ -74,7 +76,10 @@ function Toast() {
   if (!toast) return null;
   const { action } = toast;
   return (
-    <View pointerEvents="box-none" style={[styles.toastArea, { bottom: insets.bottom + TOAST_BOTTOM }]}>
+    <View
+      pointerEvents="box-none"
+      // En haut quand le clavier est ouvert : il recouvrirait le message.
+      style={[styles.toastArea, keyboard ? { top: insets.top + spacing.sm } : { bottom: insets.bottom + TOAST_BOTTOM }]}>
       <Animated.View
         key={toast.text}
         entering={FadeInDown.duration(durations.normal)}

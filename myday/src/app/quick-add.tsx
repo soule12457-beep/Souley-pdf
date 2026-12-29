@@ -28,6 +28,12 @@ type Panel = 'date' | 'time' | 'reminder' | 'priority' | 'project';
 /** Choix faits à la main ; ils passent avant ce qui est reconnu dans le texte. */
 type Manual = Partial<Pick<TaskInput, 'due_date' | 'due_time' | 'reminder_minutes' | 'priority' | 'project_id'>>;
 
+/** Texte gardé si le panneau est fermé par mégarde avant l'ajout. */
+let unsavedText = '';
+const keepText = (text: string) => {
+  unsavedText = text;
+};
+
 /** Ajout express d'une tâche : une phrase suffit, par exemple « Appeler Paul demain à 14h ». */
 export default function QuickAddScreen() {
   const router = useRouter();
@@ -39,13 +45,17 @@ export default function QuickAddScreen() {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const projects = (useQuery(listProjects) ?? []).filter((project) => project.completed_at === null);
   const defaults: Manual = { project_id: params.projectId ? Number(params.projectId) : null };
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => unsavedText);
   const [manual, setManual] = useState<Manual>(defaults);
   const [ignored, setIgnored] = useState<ReadonlySet<Detected>>(new Set());
   const [noDefaultDay, setNoDefaultDay] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const changeText = (next: string) => {
+    keepText(next);
+    setText(next);
+  };
   const parsed = parseQuickTask(text, today, ignored);
   const dueTime = manual.due_time !== undefined ? manual.due_time : parsed.time;
   const defaultDay = noDefaultDay ? null : (params.day ?? null);
@@ -77,15 +87,17 @@ export default function QuickAddScreen() {
     if (await mutate((db) => saveTask(db, null, task, Date.now()))) {
       showToast({ text: dueDate ? `Ajoutée : ${formatDayMedium(dueDate, today).toLowerCase()}` : 'Tâche ajoutée' });
       // Le panneau reste ouvert pour enchaîner plusieurs tâches.
-      setText('');
+      changeText('');
       setManual(defaults);
       setIgnored(new Set());
       input.current?.focus();
     }
     setBusy(false);
   };
-  const openFullForm = () =>
-    router.replace({ pathname: '/task-form', params: { draft: JSON.stringify({ ...task, title: parsed.title }) } });
+  const openFullForm = () => {
+    keepText('');
+    router.replace({ pathname: '/task-form', params: { draft: JSON.stringify(task) } });
+  };
 
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.root}>
@@ -112,7 +124,7 @@ export default function QuickAddScreen() {
             returnKeyType="done"
             submitBehavior="submit"
             value={text}
-            onChangeText={setText}
+            onChangeText={changeText}
             onSubmitEditing={() => void save()}
             style={styles.input}
           />

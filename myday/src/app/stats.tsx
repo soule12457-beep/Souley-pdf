@@ -82,6 +82,7 @@ export default function StatsScreen() {
   const current = stats.slice(-period);
   const previous = stats.slice(0, -period);
   const isEmpty = (Object.keys(METRICS) as Metric[]).every((key) => METRICS[key].total(current) === 0);
+  const hasPrevious = (Object.keys(METRICS) as Metric[]).some((key) => METRICS[key].total(previous) > 0);
   const chosen = METRICS[metric];
   const best = current.reduce((top, day) => (chosen.ofDay(day) > chosen.ofDay(top) ? day : top));
   const total = chosen.total(current);
@@ -139,7 +140,7 @@ export default function StatsScreen() {
             formatValue={chosen.format}
             today={today}
           />
-          {previous.length > 0 && (
+          {hasPrevious && (
             <AppText variant="caption" style={styles.note}>
               Évolutions par rapport aux {period} jours précédents.
             </AppText>
