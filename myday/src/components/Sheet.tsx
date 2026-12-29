@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, durations, gutter, radius, spacing, touchTarget } from '@/theme';
+import { colors, gutter, radius, spacing, touchTarget } from '@/theme';
 
+import { Appear } from './Appear';
 import { AppText } from './AppText';
 import { Icon, type IconName } from './Icon';
 
@@ -29,8 +29,8 @@ export function Sheet({ visible, onClose, title, children }: SheetProps) {
       onRequestClose={onClose}>
       <View style={styles.root}>
         <Pressable accessibilityRole="button" accessibilityLabel="Fermer" onPress={onClose} style={styles.backdrop} />
-        <Animated.View
-          entering={SlideInDown.duration(durations.normal)}
+        <Appear
+          slide={360}
           accessibilityViewIsModal
           style={[styles.sheet, { maxHeight: height * 0.88, paddingBottom: insets.bottom + spacing.lg }]}>
           <View style={styles.handle} />
@@ -40,7 +40,7 @@ export function Sheet({ visible, onClose, title, children }: SheetProps) {
             </AppText>
           )}
           {children}
-        </Animated.View>
+        </Appear>
       </View>
     </Modal>
   );

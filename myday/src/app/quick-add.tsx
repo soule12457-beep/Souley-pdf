@@ -1,9 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import Animated, { SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Appear } from '@/components/Appear';
 import { AppText } from '@/components/AppText';
 import { IconButton } from '@/components/Button';
 import { Chip } from '@/components/Chip';
@@ -20,7 +20,7 @@ import { PRIORITY_OPTIONS, projectOptions } from '@/features/tasks/TaskFields';
 import { useMutation, useQuery } from '@/hooks/useData';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useToday } from '@/hooks/useToday';
-import { colors, durations, fonts, gutter, radius, spacing } from '@/theme';
+import { colors, fonts, gutter, radius, spacing } from '@/theme';
 import { formatDayMedium } from '@/utils/dates';
 import { REPEAT_LABELS } from '@/utils/recurrence';
 
@@ -107,8 +107,8 @@ export default function QuickAddScreen() {
         onPress={() => router.back()}
         style={styles.backdrop}
       />
-      <Animated.View
-        entering={SlideInDown.duration(durations.normal)}
+      <Appear
+        slide={240}
         style={[styles.panel, { paddingBottom: (keyboard ? 0 : insets.bottom) + spacing.md }]}>
         <View style={styles.inputRow}>
           <TextInput
@@ -205,7 +205,7 @@ export default function QuickAddScreen() {
             <Icon name="arrow-up" size={22} color={canSave ? colors.onAccent : colors.textFaint} />
           </Pressable>
         </View>
-      </Animated.View>
+      </Appear>
 
       <DateSheet {...sheet('date')} value={dueDate} onChange={(due_date) => change({ due_date })} />
       <TimeSheet {...sheet('time')} value={dueTime} onChange={(due_time) => change({ due_time })} />

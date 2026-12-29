@@ -1,9 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Appear } from '@/components/Appear';
 import { AppText } from '@/components/AppText';
 import { Button, IconButton } from '@/components/Button';
 import { ChipGroup } from '@/components/Chip';
@@ -24,7 +24,7 @@ import { getTask, listOpenTasks, setTaskDone } from '@/features/tasks/repository
 import { useMutation, useQuery } from '@/hooks/useData';
 import { useToday } from '@/hooks/useToday';
 import { requestNotificationPermission } from '@/services/notifications';
-import { colors, durations, gutter, spacing } from '@/theme';
+import { colors, gutter, spacing } from '@/theme';
 import { formatDuration, plural } from '@/utils/dates';
 
 const PHASES = [
@@ -82,9 +82,9 @@ export default function FocusScreen() {
   if (timer) {
     return (
       <TabScreen title="Focus" actions={history}>
-        <Animated.View entering={FadeIn.duration(durations.normal)} style={styles.active}>
+        <Appear style={styles.active}>
           <ActiveTimer key={timer.startedAt} timer={timer} ringSize={ringSize} />
-        </Animated.View>
+        </Appear>
       </TabScreen>
     );
   }
@@ -201,7 +201,7 @@ function Finished({ result, breakMinutes, onStart }: FinishedProps) {
   const minutes = Number(useQuery(getSetting, SETTINGS.focus.key) ?? SETTINGS.focus.fallback);
   const wasFocus = result.phase === 'focus';
   return (
-    <Animated.View entering={FadeIn.duration(durations.normal)} style={styles.finished}>
+    <Appear style={styles.finished}>
       <View style={styles.badge}>
         <Icon name={wasFocus ? 'check' : 'coffee'} size={34} color={colors.accent} />
       </View>
@@ -240,7 +240,7 @@ function Finished({ result, breakMinutes, onStart }: FinishedProps) {
         )}
         <Button variant="ghost" label="Plus tard" onPress={() => void mutate(clearFocusResult)} style={styles.start} />
       </View>
-    </Animated.View>
+    </Appear>
   );
 }
 
