@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "MyDay",
+    "slug": "myday",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "myday",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#121316",
+    "platforms": ["android", "web"],
+    "android": {
+      "package": "com.souley.myday",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#1C1D22",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.USE_EXACT_ALARM"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": { "output": "single", "favicon": "./assets/images/favicon.png" },
+    "plugins": [
+      "expo-router",
+      ["expo-splash-screen", { "backgroundColor": "#121316", "image": "./assets/images/splash-icon.png", "imageWidth": 120 }],
+      "expo-sqlite",
+      "@react-native-community/datetimepicker",
+      ["expo-notifications", { "icon": "./assets/images/notification-icon.png", "color": "#A78BFA", "defaultChannel": "rappels" }]
+    ],
+    "experiments": { "typedRoutes": true, "reactCompiler": true }
+  }
+}

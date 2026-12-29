@@ -1,0 +1,95 @@
+import type { Db } from './types';
+
+/**
+ * Migrations appliquées dans l'ordre ; PRAGMA user_version retient la dernière passée.
+ * Ne jamais modifier une migration déjà publiée : en ajouter une nouvelle à la fin.
+ */
+const migrations: string[] = [
+  `
+  CREATE TABLE projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL,
+    due_date TEXT,
+    completed_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    priority INTEGER NOT NULL DEFAULT 0 CHECK (priority BETWEEN 0 AND 2),
+    due_date TEXT,
+    due_time TEXT,
+    reminder_minutes INTEGER,
+    project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+    completed_at INTEGER,
+    completed_day TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_tasks_due ON tasks(due_date);
+  CREATE INDEX idx_tasks_project ON tasks(project_id);
+  CREATE INDEX idx_tasks_completed_day ON tasks(completed_day);
+
+  CREATE TABLE events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL,
+    day TEXT NOT NULL,
+    start_time TEXT,
+    end_time TEXT,
+    reminder_minutes INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_events_day ON events(day);
+
+  CREATE TABLE habits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    icon TEXT NOT NULL,
+    color TEXT NOT NULL,
+    weekdays TEXT NOT NULL,
+    reminder_time TEXT,
+    start_day TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE habit_logs (
+    habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    PRIMARY KEY (habit_id, day)
+  ) WITHOUT ROWID;
+  CREATE INDEX idx_habit_logs_day ON habit_logs(day);
+
+  CREATE TABLE focus_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER NOT NULL,
+    duration_seconds INTEGER NOT NULL,
+    task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL
+  );
+  CREATE INDEX idx_focus_day ON focus_sessions(day);
+
+  CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  ) WITHOUT ROWID;
+  `,
+];
+
+export async function migrate(db: Db): Promise<void> {
+  await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  const current = row?.user_version ?? 0;
+
+  for (let version = current; version < migrations.length; version += 1) {
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(migrations[version]!);
+      await db.execAsync(`PRAGMA user_version = ${version + 1}`);
+    });
+  }
+}

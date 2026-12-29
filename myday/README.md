@@ -1,0 +1,47 @@
+# MyDay
+
+Application Android personnelle : tâches, agenda, habitudes, minuteur Focus, projets et statistiques.
+Elle fonctionne hors connexion, sans compte ; les données restent sur le téléphone (SQLite).
+
+## Commandes
+
+| Commande | Rôle |
+|---|---|
+| `npm ci` | Installer les dépendances |
+| `npm test` | Lancer les tests (logique et base de données) |
+| `npm run typecheck` | Vérifier les types TypeScript |
+| `npm run lint` | Vérifier la qualité du code |
+| `npm run web` | Aperçu dans le navigateur (sans notifications) |
+| `npm run android` | Compiler et lancer sur un téléphone branché en USB |
+
+## Fabriquer l'APK
+
+Sur GitHub, le workflow « Build MyDay APK » le fabrique et le propose en téléchargement.
+Sur un ordinateur équipé du SDK Android et de Java 17 ou plus :
+
+```sh
+npx expo prebuild --platform android
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+```
+
+L'APK se trouve dans `android/app/build/outputs/apk/release/`. Il est signé avec la clé de test
+standard de React Native : c'est suffisant pour un usage personnel, pas pour le Play Store.
+
+Avant chaque nouvelle version, augmenter `version` et `android.versionCode` dans `app.json`.
+
+## Organisation
+
+```
+src/
+├── app/         écrans et navigation (Expo Router)
+├── components/  composants réutilisables
+├── features/    un dossier par module : accès aux données, logique, affichage
+├── database/    migrations SQLite et réglages
+├── services/    notifications (le plan des rappels est recalculé depuis la base)
+├── hooks/       lecture et écriture des données, date du jour
+├── theme/       couleurs, espacements
+└── utils/       dates, confirmations
+```
+
+Pour modifier la structure de la base, ajouter une migration à la fin de `src/database/migrations.ts`
+sans toucher aux précédentes : les données déjà enregistrées sont ainsi conservées.
