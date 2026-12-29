@@ -56,6 +56,8 @@ export const confirmDelete = (title: string, message: string, onConfirm: () => v
   confirmAction({ title, message, confirmLabel: 'Supprimer', onConfirm });
 
 const TOAST_MS = 4000;
+/** Plus long quand on peut annuler, pour laisser le temps de réagir. */
+const TOAST_WITH_ACTION_MS = 7000;
 /** Le message reste au-dessus de la barre d'onglets et du bouton d'ajout. */
 const TOAST_BOTTOM = 76;
 
@@ -65,7 +67,7 @@ function Toast() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => toastStore.set(null), TOAST_MS);
+    const timer = setTimeout(() => toastStore.set(null), toast.action ? TOAST_WITH_ACTION_MS : TOAST_MS);
     return () => clearTimeout(timer);
   }, [toast]);
 
