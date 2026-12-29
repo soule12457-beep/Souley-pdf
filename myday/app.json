@@ -2,7 +2,7 @@
   "expo": {
     "name": "MyDay",
     "slug": "myday",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "myday",
@@ -11,7 +11,7 @@
     "platforms": ["android", "web"],
     "android": {
       "package": "com.souley.myday",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#1C1D22",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -33,7 +33,15 @@
       "expo-router",
       ["expo-splash-screen", { "backgroundColor": "#121316", "image": "./assets/images/splash-icon.png", "imageWidth": 120 }],
       "expo-sqlite",
-      "@react-native-community/datetimepicker",
+      [
+        "@react-native-community/datetimepicker",
+        {
+          "android": {
+            "datePicker": { "colorAccent": { "light": "#A78BFA", "dark": "#A78BFA" } },
+            "timePicker": { "numbersSelectorColor": { "light": "#A78BFA", "dark": "#A78BFA" } }
+          }
+        }
+      ],
       ["expo-notifications", { "icon": "./assets/images/notification-icon.png", "color": "#A78BFA", "defaultChannel": "rappels" }]
     ],
     "experiments": { "typedRoutes": true, "reactCompiler": true }

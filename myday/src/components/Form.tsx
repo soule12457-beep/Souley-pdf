@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, Vie
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { colors, itemColors, radius, spacing, touchTarget } from '@/theme';
 
 import { AppText } from './AppText';
@@ -20,6 +21,8 @@ interface FormScreenProps {
 /** Formulaire défilant ; les boutons restent visibles au-dessus du clavier. */
 export function FormScreen({ children, canSave, onSave, onDelete }: FormScreenProps) {
   const insets = useSafeAreaInsets();
+  // La barre de navigation Android est cachée derrière le clavier : inutile de lui garder une place.
+  const bottomInset = useKeyboardVisible() ? 0 : insets.bottom;
   return (
     <KeyboardAvoidingView
       behavior="padding"
@@ -28,7 +31,7 @@ export function FormScreen({ children, canSave, onSave, onDelete }: FormScreenPr
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         {children}
       </ScrollView>
-      <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
+      <View style={[styles.footer, { paddingBottom: bottomInset + spacing.md }]}>
         {onDelete && <Button variant="danger" icon="trash-outline" label="Supprimer" onPress={onDelete} />}
         <Button label="Enregistrer" disabled={!canSave} onPress={onSave} style={styles.save} />
       </View>
