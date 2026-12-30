@@ -7,7 +7,6 @@ import { isDue, planReminders, type PlannedReminder } from './reminderPlan';
 
 const CHANNEL_ID = 'rappels';
 const ID_PREFIX = 'myday-';
-const FOCUS_END_ID = 'myday-focus-end';
 
 // Les notifications locales n'existent pas dans l'aperçu web de développement.
 const isSupported = Platform.OS !== 'web';
@@ -15,11 +14,10 @@ const isSupported = Platform.OS !== 'web';
 export async function setupNotifications(): Promise<void> {
   if (!isSupported) return;
   Notifications.setNotificationHandler({
-    // Appelé seulement quand l'application est affichée : la fin de session a alors déjà son propre signal.
-    handleNotification: async ({ request }) => ({
+    handleNotification: async () => ({
       shouldShowBanner: true,
       shouldShowList: true,
-      shouldPlaySound: request.identifier !== FOCUS_END_ID,
+      shouldPlaySound: true,
       shouldSetBadge: false,
     }),
   });
@@ -31,7 +29,7 @@ export async function setupNotifications(): Promise<void> {
     vibrationPattern: [0, 250, 150, 250],
     lightColor: '#A78BFA',
   });
-  // Android fige le son d'un canal à sa création : il en faut un par choix de l'utilisateur.
+  // Utilisés par le module `live-timer`. Android fige le son d'un canal à sa création : il en faut un par choix de l'utilisateur.
   for (const [id, name, sound] of [
     ['focus', 'Fin de session Focus', 'focus_fin.wav'],
     ['focus-discret', 'Fin de session Focus, sans son', null],
@@ -64,13 +62,12 @@ export async function requestNotificationPermission(): Promise<NotificationStatu
   return getNotificationStatus();
 }
 
-function toTrigger({ trigger, channel }: PlannedReminder): Notifications.NotificationTriggerInput {
-  const channelId = channel ?? CHANNEL_ID;
+function toTrigger({ trigger }: PlannedReminder): Notifications.NotificationTriggerInput {
   if (trigger.kind === 'date') {
     return {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date: trigger.at,
-      channelId,
+      channelId: CHANNEL_ID,
     };
   }
   return {
@@ -78,7 +75,7 @@ function toTrigger({ trigger, channel }: PlannedReminder): Notifications.Notific
     weekday: trigger.weekday,
     hour: trigger.hour,
     minute: trigger.minute,
-    channelId,
+    channelId: CHANNEL_ID,
   };
 }
 
@@ -107,7 +104,7 @@ async function applyPlan(db: Db): Promise<void> {
       content: {
         title: reminder.title,
         body: reminder.body,
-        sound: reminder.channel !== 'focus-discret',
+        sound: true,
         data: { url: reminder.url, signature: signatures.get(reminder.id) },
       },
       trigger: toTrigger(reminder),

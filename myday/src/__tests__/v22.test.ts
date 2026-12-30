@@ -3,10 +3,10 @@ import { setSetting } from '@/database/settings';
 import { createTestDb } from '@/database/testDb';
 import type { Db } from '@/database/types';
 import {
-  beginTimer, finishTimer, getFirstFocusDay, getFocusDays, storeTimer, totalFocus,
+  beginTimer, finishTimer, getFirstFocusDay, getFocusDays, totalFocus,
 } from '@/features/focus/repository';
 import { AMBIENCES, DEFAULT_SOUND, getSoundSettings, saveSoundSettings } from '@/features/focus/sound';
-import { pauseTimer, startTimer } from '@/features/focus/timer';
+import { startTimer } from '@/features/focus/timer';
 import { search } from '@/features/search/repository';
 import {
   deleteTask, getDayProgress, getTask, listSubtasks, listTodayTasks, saveTaskWithSubtasks, setSubtaskDone, setTaskDone,
@@ -136,26 +136,13 @@ describe('son du mode Focus', () => {
     await setSetting(db, 'focus_sound', 'abîmé');
     expect(await getSoundSettings(db)).toEqual(DEFAULT_SOUND);
   });
-
-  test('la notification de fin suit le choix du son, et disparaît en pause', async () => {
-    const timer = startTimer('focus', 25 * MIN, null, NOW);
-    await beginTimer(db, timer);
-    const end = async () => (await planReminders(db, NOW)).find((item) => item.id === 'myday-focus-end');
-    expect(await end()).toMatchObject({ channel: 'focus', trigger: { at: NOW + 25 * MIN } });
-    await saveSoundSettings(db, { chimes: false });
-    expect(await end()).toMatchObject({ channel: 'focus-discret' });
-    await saveSoundSettings(db, { chimes: true, enabled: false });
-    expect(await end()).toMatchObject({ channel: 'focus-discret' });
-    await storeTimer(db, pauseTimer(timer, NOW + MIN));
-    expect(await end()).toBeUndefined();
-  });
 });
 
 test('un rappel dont l’heure vient de passer n’est plus annulé', async () => {
-  await beginTimer(db, startTimer('focus', 25 * MIN, null, NOW));
+  await saveTaskWithSubtasks(db, null, { ...maths, due_time: '10:00', reminder_minutes: 30 }, [], NOW);
   const signature = JSON.stringify((await planReminders(db, NOW))[0]);
-  expect(isDue(signature, NOW + 25 * MIN - 1)).toBe(false); // Session arrêtée avant la fin : annulé.
-  expect(isDue(signature, NOW + 25 * MIN)).toBe(true);
+  expect(isDue(signature, NOW + 30 * MIN - 1)).toBe(false);
+  expect(isDue(signature, NOW + 30 * MIN)).toBe(true);
   expect(isDue(undefined, NOW)).toBe(false);
 });
 

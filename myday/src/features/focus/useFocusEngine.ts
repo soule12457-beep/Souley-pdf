@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { useMutation, useQuery } from '@/hooks/useData';
+import { applyLiveChange, hasLiveChange, onLiveChange, showLiveTimer } from '@/services/liveTimer';
 import {
   onSoundHeartbeat, playAmbience, playChime, setAmbienceVolume, stopAmbience, updateSoundscape, useSoundscape,
 } from '@/services/soundscape';
@@ -33,7 +34,7 @@ export function useFocusEngine() {
   const { preview, stoppedFor } = useSoundscape();
 
   const chimes = sound !== undefined && sound.enabled && sound.chimes;
-  const running = timer != null && timer.phase === 'focus' && timer.runningSince !== null;
+  const running = timer != null && timer.runningSince !== null;
   const listening = running ? stoppedFor !== timer.startedAt : preview;
   const ambience = sound?.enabled && listening ? sound.ambience : null;
   const volume = sound?.volume;
@@ -62,6 +63,26 @@ export function useFocusEngine() {
     return () => subscription.remove();
   }, []);
 
+  // Hors de l'application, Android affiche le minuteur et prévient à la fin.
+  useEffect(() => {
+    if (ready) showLiveTimer(timer, chimes);
+  }, [ready, timer, chimes]);
+
+  // Pause ou reprise depuis la notification. Relu au retour dans l'application, au cas où le signal se serait perdu.
+  useEffect(() => {
+    const apply = () => {
+      if (hasLiveChange()) void mutate(applyLiveChange);
+    };
+    const unsubscribe = onLiveChange(apply);
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') apply();
+    });
+    return () => {
+      unsubscribe();
+      subscription.remove();
+    };
+  }, [mutate]);
+
   // Enregistre la session arrivée à son terme, même après une réouverture.
   useEffect(() => {
     const end = timer ? endsAt(timer) : null;
@@ -69,18 +90,22 @@ export function useFocusEngine() {
     let finished = false;
     const check = () => {
       const now = Date.now();
-      if (now < end || finished) return;
+      // Une pause faite depuis la notification, pas encore enregistrée, repousse la fin.
+      if (now < end || finished || hasLiveChange()) return;
       if (AppState.currentState === 'active') signalEnd(timer.startedAt, chimes && now < end + LATE_MS);
       finished = true;
       // En arrière-plan, le son garde l'application éveillée : il ne s'arrête qu'une fois la session enregistrée.
       void mutate((db) => finishTimer(db, timer, Date.now())).finally(stopAmbience);
     };
-    // Un minuteur JavaScript ne tourne pas en arrière-plan : on vérifie l'horloge, au rythme du son s'il y en a un.
+    // Un minuteur JavaScript ne tourne pas en arrière-plan : on vérifie l'horloge
+    // au rythme du son s'il y en a un, et quand l'alarme de fin sonne.
     const interval = setInterval(check, 500);
-    const unsubscribe = onSoundHeartbeat(check);
+    const unsubscribeSound = onSoundHeartbeat(check);
+    const unsubscribeLive = onLiveChange(check);
     return () => {
       clearInterval(interval);
-      unsubscribe();
+      unsubscribeSound();
+      unsubscribeLive();
     };
   }, [timer, chimes, mutate]);
 }

@@ -153,10 +153,7 @@ function Setup({ phase, onPhase, taskId, onTask, ringSize, onStart }: SetupProps
         <Segmented
           options={PHASES}
           value={phase}
-          onChange={(next) => {
-            updateSoundscape({ preview: false });
-            onPhase(next);
-          }}
+          onChange={onPhase}
         />
       </View>
       <FocusDial size={ringSize} tone={phase} progress={minutes / FULL_DIAL[phase]}>
@@ -231,14 +228,12 @@ function Setup({ phase, onPhase, taskId, onTask, ringSize, onStart }: SetupProps
           </RowGroup>
         )}
       </View>
-      {isFocus && (
-        <View style={styles.section}>
-          <SectionTitle title="Ambiance sonore" />
-          <Card style={styles.sound}>
-            <SoundPanel timer={null} />
-          </Card>
-        </View>
-      )}
+      <View style={styles.section}>
+        <SectionTitle title="Ambiance sonore" />
+        <Card style={styles.sound}>
+          <SoundPanel timer={null} />
+        </Card>
+      </View>
       <View style={styles.section}>
         <SectionTitle title="Ma concentration" />
         <FocusSummaryCard />

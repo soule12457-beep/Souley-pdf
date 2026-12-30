@@ -47,6 +47,18 @@ export async function storeTimer(db: Db, timer: FocusTimer | null): Promise<void
 }
 
 /**
+ * Enregistre une pause ou une reprise faite depuis la notification Android.
+ * Sans effet si la session n'est plus celle en cours.
+ */
+export async function applyTimerChange(
+  db: Db,
+  { startedAt, runningSince, accumulatedMs }: Pick<FocusTimer, 'startedAt' | 'runningSince' | 'accumulatedMs'>,
+): Promise<void> {
+  const timer = await getStoredTimer(db);
+  if (timer?.startedAt === startedAt) await storeTimer(db, { ...timer, runningSince, accumulatedMs });
+}
+
+/**
  * Termine le minuteur et enregistre la session si elle est assez longue.
  * Renvoie la durée enregistrée en secondes (0 si rien n'a été enregistré).
  */

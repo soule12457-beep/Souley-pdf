@@ -42,6 +42,7 @@ src/
 ├── hooks/       lecture et écriture des données, date du jour
 ├── theme/       couleurs, polices, espacements, durées d'animation
 └── utils/       dates, répétitions
+modules/         code Android propre à MyDay
 ```
 
 Pour modifier la structure de la base, ajouter une migration à la fin de `src/database/migrations.ts`
@@ -58,6 +59,17 @@ et continue donc même si le son échoue.
 à chaque micro-coupure du son, au point de bloquer un appareil lent, et ne
 gardait pas le processeur éveillé écran éteint. À revérifier à chaque mise à jour d'Expo.
 Pour refaire ce fichier : `npx patch-package expo-audio --exclude '^android/build|package\.json$'`.
+
+## Minuteur hors de l'application
+
+`modules/live-timer` est un module Android local (Kotlin). Il affiche le minuteur Focus dans une notification qui
+avance seule, avec un bouton pause, et prévient à la fin, même si Android a fermé l'application. À partir d'Android 16,
+elle devient une pastille dans la barre d'état et une barre sur l'écran verrouillé (« Live Updates »).
+Une pause faite depuis la notification est gardée par le module jusqu'à ce que `src/services/liveTimer.ts`
+l'enregistre dans la base : tout de suite si l'application est en mémoire, sinon à sa réouverture.
+
+Samsung ne montre ces notifications qu'à partir de One UI 8.5, grâce à une clé non documentée
+(`SAMSUNG_LIVE` dans `TimerNotification.kt`) : à revérifier après une grande mise à jour de One UI.
 
 ## Apparence
 

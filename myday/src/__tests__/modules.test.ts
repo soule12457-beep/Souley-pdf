@@ -155,10 +155,10 @@ test('rappels : seulement ceux qui sont utiles', async () => {
 
   const plan = await planReminders(db, NOW);
   expect(plan.map((reminder) => reminder.id)).toEqual([
-    'myday-focus-end', 'myday-task-1', 'myday-event-1', 'myday-habit-1-0', 'myday-habit-1-6',
+    'myday-task-1', 'myday-event-1', 'myday-habit-1-0', 'myday-habit-1-6',
   ]);
-  expect(plan[1]!.trigger).toEqual({ kind: 'date', at: new Date(2026, 11, 29, 9, 45).getTime() });
+  expect(plan[0]!.trigger).toEqual({ kind: 'date', at: new Date(2026, 11, 29, 9, 45).getTime() });
   // Lundi = 2 et dimanche = 1 pour Expo.
-  expect(plan[3]!.trigger).toEqual({ kind: 'weekly', weekday: 2, hour: 18, minute: 30 });
-  expect(plan[4]!.trigger).toMatchObject({ weekday: 1 });
+  expect(plan[2]!.trigger).toEqual({ kind: 'weekly', weekday: 2, hour: 18, minute: 30 });
+  expect(plan[3]!.trigger).toMatchObject({ weekday: 1 });
 });

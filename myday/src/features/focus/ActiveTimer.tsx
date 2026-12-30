@@ -119,9 +119,9 @@ export function ActiveTimer({ timer, ringSize }: { timer: FocusTimer; ringSize: 
           <Gradient from="#8F7BF4" to="#5F46D2" />
           <Icon name={paused ? 'play' : 'pause'} size={30} color={colors.onAccent} />
         </Pressable>
-        <RoundAction icon="headphones" label="Ambiance" disabled={!isFocus} onPress={() => setSound(true)} />
+        <RoundAction icon="headphones" label="Ambiance" onPress={() => setSound(true)} />
       </View>
-      {isFocus && <NowPlaying calm={calm} timer={timer} onOpen={() => setSound(true)} />}
+      <NowPlaying calm={calm} timer={timer} onOpen={() => setSound(true)} />
 
       {task && task.subtasks_total > 0 && (
         <Card style={styles.subtasks}>
@@ -150,19 +150,16 @@ export function ActiveTimer({ timer, ringSize }: { timer: FocusTimer; ringSize: 
 interface RoundActionProps {
   icon: IconName;
   label: string;
-  disabled?: boolean;
   onPress: () => void;
 }
 
-function RoundAction({ icon, label, disabled = false, onPress }: RoundActionProps) {
+function RoundAction({ icon, label, onPress }: RoundActionProps) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.round, pressed && styles.pressed, disabled && styles.disabled]}
+      style={({ pressed }) => [styles.round, pressed && styles.pressed]}
     >
       <View style={styles.roundIcon}>
         <Icon name={icon} size={20} color={colors.text} />
@@ -201,7 +198,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.cardRaised,
   },
   pressed: { opacity: 0.75, transform: [{ scale: 0.96 }] },
-  disabled: { opacity: 0.35 },
   subtasks: { alignSelf: 'stretch', marginHorizontal: 0, padding: 0, paddingTop: spacing.md },
   subtasksHeader: { flexDirection: 'row', paddingHorizontal: spacing.lg },
   subtasksBar: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xs },

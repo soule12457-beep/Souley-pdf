@@ -12,6 +12,7 @@ import { StackScreen } from '@/components/Screen';
 import { useMutation } from '@/hooks/useData';
 import { BackupError, createBackup, parseBackup, restoreBackup } from '@/services/backup';
 import { pickTextFile, shareTextFile } from '@/services/backupFile';
+import { getChipStatus, openChipSettings, type ChipStatus } from '@/services/liveTimer';
 import {
   getNotificationStatus, requestNotificationPermission, type NotificationStatus,
 } from '@/services/notifications';
@@ -25,12 +26,21 @@ const STATUS_TEXT: Record<NotificationStatus, string> = {
   unsupported: "Disponibles seulement dans l'application Android.",
 };
 
+const CHIP_TEXT: Record<ChipStatus, string> = {
+  allowed: 'Autorisé dans la barre d’état et sur l’écran verrouillé.',
+  blocked: 'Bloqué. Touche ici pour l’autoriser dans les réglages Android.',
+};
+
 export default function SettingsScreen() {
   const db = useSQLiteContext();
   const mutate = useMutation();
   const [status, setStatus] = useState<NotificationStatus | null>(null);
+  const [chip, setChip] = useState(getChipStatus);
   const refresh = useCallback(() => {
-    void getNotificationStatus().then(setStatus);
+    void getNotificationStatus().then((next) => {
+      setStatus(next);
+      setChip(getChipStatus());
+    });
   }, []);
 
   useEffect(() => {
@@ -91,6 +101,15 @@ export default function SettingsScreen() {
             onPress={openNotifications}
             right={status === 'granted' ? <Icon name="check" color={colors.success} /> : undefined}
           />
+          {chip && (
+            <ListRow
+              icon="timer"
+              label="Minuteur en direct"
+              detail={CHIP_TEXT[chip]}
+              onPress={openChipSettings}
+              right={chip === 'allowed' ? <Icon name="check" color={colors.success} /> : undefined}
+            />
+          )}
         </RowGroup>
       </View>
       <View style={styles.section}>

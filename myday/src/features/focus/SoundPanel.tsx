@@ -40,8 +40,8 @@ export function SoundPanel({ timer }: { timer: FocusTimer | null }) {
   const { enabled, ambience, volume, chimes } = settings;
   const [dragged, setDragged] = useState<number | null>(null);
   const shownVolume = dragged ?? volume;
-  // Pendant une pause ou un repos, le son attend la reprise.
-  const waiting = timer !== null && (timer.phase === 'break' || timer.runningSince === null);
+  // Minuteur suspendu : le son attend la reprise.
+  const waiting = timer !== null && timer.runningSince === null;
   const current = ambienceOf(ambience);
 
   return (
@@ -108,7 +108,7 @@ export function SoundPanel({ timer }: { timer: FocusTimer | null }) {
           )}
           {current && waiting && (
             <AppText variant="caption" muted style={styles.hint}>
-              L’ambiance reprendra avec la concentration.
+              L’ambiance reprendra avec le minuteur.
             </AppText>
           )}
           {failed && (

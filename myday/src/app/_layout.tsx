@@ -7,7 +7,7 @@ import { useFonts } from 'expo-font';
 import * as Notifications from 'expo-notifications';
 import { DarkTheme, router, Stack, ThemeProvider, type ErrorBoundaryProps, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
+import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -19,8 +19,15 @@ import { iconFont } from '@/components/Icon';
 import { Overlays } from '@/components/Overlays';
 import { migrate } from '@/database/migrations';
 import { useFocusEngine } from '@/features/focus/useFocusEngine';
+import { applyLiveChange } from '@/services/liveTimer';
 import { setupNotifications, syncReminders } from '@/services/notifications';
 import { colors, fonts, spacing } from '@/theme';
+
+/** Une pause faite depuis la notification, application fermée, est enregistrée avant toute lecture du minuteur. */
+async function openDatabase(db: SQLiteDatabase) {
+  await migrate(db);
+  await applyLiveChange(db);
+}
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -117,7 +124,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <ThemeProvider value={theme}>
         <StatusBar style="light" />
-        <SQLiteProvider databaseName="myday.db" onInit={migrate}>
+        <SQLiteProvider databaseName="myday.db" onInit={openDatabase}>
           <Navigator />
         </SQLiteProvider>
         <Overlays />
