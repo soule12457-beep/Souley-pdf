@@ -54,6 +54,9 @@ Les ambiances et les signaux du mode Focus (`assets/sounds/`) sont des création
 `src/services/soundscape.ts` les joue ; `useFocusEngine` les accorde au minuteur, qui se fie seulement à l'horloge
 et continue donc même si le son échoue.
 
+`patches/` corrige `expo-audio` (appliqué par `npm ci`) : la bibliothèque reconstruisait la notification de lecture
+à chaque micro-coupure du son, au point de bloquer un appareil lent. À revérifier à chaque mise à jour d'Expo.
+
 ## Apparence
 
 Les écrans n'utilisent que les couleurs, polices et espacements de `src/theme/index.ts`.
