@@ -1,8 +1,8 @@
 import { useRouter } from 'expo-router';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { AppText } from '@/components/AppText';
 import { CheckButton } from '@/components/CheckButton';
@@ -20,6 +20,9 @@ export const PRIORITY_COLORS: Record<Priority, string> = {
 };
 const PRIORITY_NAMES: Record<Priority, string> = { 0: '', 1: ', priorité moyenne', 2: ', priorité haute' };
 
+/** Laisse voir la coche avant que la tâche change de place. */
+const SETTLE_MS = 380;
+
 interface TaskRowProps {
   task: Task;
   today: DayKey;
@@ -36,12 +39,22 @@ export function TaskRow({ task, today, showProject = true, showDay = true, timeC
   const router = useRouter();
   const mutate = useMutation();
   const swipeable = useRef<SwipeableMethods>(null);
-  const done = task.completed_at !== null;
+  // La coche répond tout de suite ; dès que la base a répondu, `task` change et fait foi.
+  const [pending, setPending] = useState<{ task: Task; done: boolean } | null>(null);
+  const done = pending?.task === task ? pending.done : task.completed_at !== null;
   const late = !done && task.due_date !== null && task.due_date < today;
 
   const toggle = async () => {
-    if (!(await mutate((db) => setTaskDone(db, task.id, !done, Date.now())))) return;
-    if (done) return;
+    const next = !done;
+    setPending({ task, done: next });
+    if (!(await mutate((db) => setTaskDone(db, task.id, next, Date.now()), { settle: SETTLE_MS }))) {
+      setPending(null);
+      return;
+    }
+    if (!next) {
+      showToast({ text: 'Tâche remise en cours' });
+      return;
+    }
     showToast({
       text: task.repeat ? 'Tâche terminée, la prochaine est prête' : 'Tâche terminée',
       action: { label: 'Annuler', onPress: () => void mutate((db) => setTaskDone(db, task.id, false, Date.now())) },
@@ -75,7 +88,6 @@ export function TaskRow({ task, today, showProject = true, showDay = true, timeC
 
   return (
     <Animated.View
-      entering={FadeIn.duration(durations.normal)}
       exiting={FadeOut.duration(durations.fast)}
       layout={LinearTransition.duration(durations.normal)}>
       <Swipeable
@@ -83,7 +95,10 @@ export function TaskRow({ task, today, showProject = true, showDay = true, timeC
         friction={1.6}
         overshootRight={false}
         rightThreshold={48}
-        dragOffsetFromRight={24}
+        // Distance avant que le glissement prenne la main : en dessous, le doigt reste un simple appui.
+        // `dragOffsetFromRight` doit être négatif, sinon le moindre tremblement annule l'appui.
+        dragOffsetFromLeft={40}
+        dragOffsetFromRight={-18}
         renderRightActions={() => (
           <View style={styles.actions}>
             {!done && <SwipeAction icon="calendar-clock" label="Demain" onPress={postpone} />}

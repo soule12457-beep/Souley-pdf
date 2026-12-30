@@ -51,21 +51,32 @@ export function useQuery<A extends Arg[], T>(
   return state.data;
 }
 
+let writes: Promise<unknown> = Promise.resolve();
+
+/** Les écritures passent une par une : SQLite refuse deux transactions en même temps sur la même connexion. */
+export function enqueueWrite<T>(write: () => Promise<T>): Promise<T> {
+  const result = writes.then(write);
+  writes = result.catch(() => undefined);
+  return result;
+}
+
 /**
- * Exécute une écriture, puis rafraîchit l'affichage et les rappels.
+ * Exécute une écriture, puis rafraîchit tous les écrans et les rappels.
  * Renvoie `false` (et prévient l'utilisateur) si l'enregistrement a échoué.
+ * `settle` retarde seulement l'affichage, le temps qu'une animation se termine : l'écriture est immédiate.
  */
 export function useMutation() {
   const db = useSQLiteContext();
-  return async (write: (db: Db) => Promise<unknown>): Promise<boolean> => {
+  return async (write: (db: Db) => Promise<unknown>, { settle = 0 } = {}): Promise<boolean> => {
     try {
-      await write(db);
+      await enqueueWrite(() => write(db));
     } catch (error) {
       console.error(error);
       showToast({ tone: 'error', text: "La modification n'a pas pu être enregistrée. Réessaie." });
       return false;
     }
-    notifyDataChanged();
+    if (settle > 0) setTimeout(notifyDataChanged, settle);
+    else notifyDataChanged();
     void syncReminders(db);
     return true;
   };

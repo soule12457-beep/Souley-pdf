@@ -22,8 +22,6 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         animation: 'fade',
-        // Les onglets cachés ne se redessinent pas : leurs données sont relues à leur retour.
-        freezeOnBlur: true,
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textFaint,
         tabBarStyle: {
