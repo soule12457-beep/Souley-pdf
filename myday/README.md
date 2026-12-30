@@ -55,7 +55,8 @@ Les ambiances et les signaux du mode Focus (`assets/sounds/`) sont des création
 et continue donc même si le son échoue.
 
 `patches/` corrige `expo-audio` (appliqué par `npm ci`) : la bibliothèque reconstruisait la notification de lecture
-à chaque micro-coupure du son, au point de bloquer un appareil lent. À revérifier à chaque mise à jour d'Expo.
+à chaque micro-coupure du son, au point de bloquer un appareil lent, et ne
+gardait pas le processeur éveillé écran éteint. À revérifier à chaque mise à jour d'Expo.
 
 ## Apparence
 
