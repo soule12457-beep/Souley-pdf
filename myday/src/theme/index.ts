@@ -5,6 +5,8 @@ export const colors = {
   cardRaised: '#1D1F24',
   pressed: '#24262C',
   border: '#24262C',
+  /** Contour des cartes, à peine visible. */
+  outline: '#1F2128',
   borderStrong: '#3A3D46',
   text: '#F1F1F4',
   textMuted: '#A2A5B0',
@@ -13,6 +15,8 @@ export const colors = {
   accent: '#A898FA',
   /** Violet des surfaces pleines, assez foncé pour un texte blanc. */
   accentFill: '#7059DC',
+  /** Départ du dégradé de la carte de synthèse. */
+  accentDeep: '#2E2656',
   accentSoft: 'rgba(168, 152, 250, 0.13)',
   onAccent: '#FFFFFF',
   success: '#6CC79A',
@@ -31,6 +35,9 @@ export const fonts = {
   regular: 'Geist_400Regular',
   medium: 'Geist_500Medium',
   semibold: 'Geist_600SemiBold',
+  /** Titres et grands chiffres. */
+  title: 'PlusJakartaSans_700Bold',
+  titleMedium: 'PlusJakartaSans_600SemiBold',
 } as const;
 
 /** Marge horizontale commune à tous les écrans. */
@@ -55,4 +62,6 @@ export const defaultItemColor = itemColors[0].value;
 
 /** Même couleur, transparente : `tint('#9887EF', 0.2)`. */
 export const tint = (hex: string, opacity: number) =>
-  `${hex}${Math.round(opacity * 255).toString(16).padStart(2, '0')}`;
+  `${hex}${Math.round(opacity * 255)
+    .toString(16)
+    .padStart(2, '0')}`;

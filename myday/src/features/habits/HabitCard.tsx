@@ -2,10 +2,11 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
+import { Card } from '@/components/Card';
 import { Icon } from '@/components/Icon';
 import { useMutation } from '@/hooks/useData';
-import { colors, gutter, radius, spacing, tint } from '@/theme';
-import { formatDayLong, lastDays, plural, type DayKey } from '@/utils/dates';
+import { colors, radius, spacing, tint } from '@/theme';
+import { formatDayLong, lastDays, plural, WEEKDAY_INITIALS, weekdayIndex, type DayKey } from '@/utils/dates';
 
 import { habitIcon } from './icons';
 import { setHabitDone, type HabitProgress } from './repository';
@@ -23,19 +24,22 @@ function useToggle(habit: HabitProgress) {
   return (day: DayKey) => void mutate((db) => setHabitDone(db, habit.id, day, !habit.doneDays.has(day)));
 }
 
-/** Une habitude et ses sept derniers jours, alignés sous l'en-tête commun de l'écran. */
+/** Une habitude et ses sept derniers jours, du plus ancien à aujourd'hui. */
 export function HabitCard({ habit, today }: HabitProps) {
   const router = useRouter();
   const toggle = useToggle(habit);
   return (
-    <View style={styles.root}>
+    <Card style={styles.root}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${habit.name}, série de ${formatStreak(habit.streak)}`}
         accessibilityHint="Ouvre le détail de l'habitude"
         onPress={() => router.push({ pathname: '/habit/[id]', params: { id: habit.id } })}
-        style={({ pressed }) => [styles.header, pressed && styles.pressed]}>
-        <Icon name={habitIcon(habit.icon)} size={19} color={habit.color} />
+        style={({ pressed }) => [styles.header, pressed && styles.pressed]}
+      >
+        <View style={[styles.icon, { backgroundColor: tint(habit.color, 0.15) }]}>
+          <Icon name={habitIcon(habit.icon)} size={19} color={habit.color} />
+        </View>
         <AppText numberOfLines={1} style={styles.flex}>
           {habit.name}
         </AppText>
@@ -57,24 +61,29 @@ export function HabitCard({ habit, today }: HabitProps) {
             <Pressable
               key={day}
               accessibilityRole="checkbox"
-              accessibilityState={{ checked: done }}
+              aria-checked={done}
               accessibilityLabel={`${habit.name}, ${day === today ? "aujourd'hui" : formatDayLong(day)}`}
               onPress={() => toggle(day)}
-              style={styles.dayCell}>
+              style={styles.dayCell}
+            >
+              <AppText variant="caption" style={{ color: day === today ? colors.accent : colors.textFaint }}>
+                {WEEKDAY_INITIALS[weekdayIndex(day)]}
+              </AppText>
               <View
                 style={[
                   styles.day,
                   planned && styles.planned,
                   day === today && planned && !done && { borderColor: habit.color },
                   done && { backgroundColor: habit.color, borderColor: habit.color },
-                ]}>
+                ]}
+              >
                 {done && <Icon name="check" size={16} color={colors.onAccent} />}
               </View>
             </Pressable>
           );
         })}
       </View>
-    </View>
+    </Card>
   );
 }
 
@@ -85,10 +94,11 @@ export function HabitBubble({ habit, today }: HabitProps) {
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: done }}
+      aria-checked={done}
       accessibilityLabel={`${habit.name}, aujourd'hui`}
       onPress={() => toggle(today)}
-      style={({ pressed }) => [styles.bubble, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.bubble, pressed && styles.pressed]}
+    >
       <View style={[styles.bubbleIcon, { backgroundColor: done ? habit.color : tint(habit.color, 0.15) }]}>
         <Icon name={done ? 'check' : habitIcon(habit.icon)} size={24} color={done ? colors.onAccent : habit.color} />
       </View>
@@ -100,13 +110,14 @@ export function HabitBubble({ habit, today }: HabitProps) {
 }
 
 const styles = StyleSheet.create({
-  root: { paddingBottom: spacing.md },
+  root: { marginTop: spacing.md, paddingHorizontal: 0, paddingTop: spacing.sm, paddingBottom: spacing.sm },
   flex: { flex: 1 },
-  header: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: gutter },
+  header: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
   pressed: { opacity: 0.6 },
   streak: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  week: { flexDirection: 'row', paddingHorizontal: spacing.md },
-  dayCell: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
+  week: { flexDirection: 'row', paddingHorizontal: spacing.sm },
+  dayCell: { flex: 1, minHeight: 62, alignItems: 'center', justifyContent: 'center', gap: 3 },
   day: {
     width: 34,
     height: 34,
@@ -114,8 +125,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radius.md,
     borderWidth: 1.5,
-    borderColor: 'transparent',
-    backgroundColor: colors.card,
+    borderColor: colors.outline,
   },
   planned: { borderColor: colors.border, backgroundColor: colors.cardRaised },
   bubble: { width: 72, alignItems: 'center', gap: 6 },

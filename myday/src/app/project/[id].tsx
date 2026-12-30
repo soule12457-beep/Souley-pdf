@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { Button, IconButton } from '@/components/Button';
+import { placeOf } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
 import { NotFound } from '@/components/NotFound';
 import { showToast } from '@/components/Overlays';
@@ -85,15 +86,17 @@ export default function ProjectScreen() {
         <SectionTitle
           title="À faire"
           detail={String(open.length)}
-          action={!completed && <IconButton icon="plus" color={colors.accent} label="Ajouter une tâche" onPress={addTask} />}
+          action={
+            !completed && <IconButton icon="plus" color={colors.accent} label="Ajouter une tâche" onPress={addTask} />
+          }
         />
       )}
-      {open.map((task) => (
-        <TaskRow key={task.id} task={task} today={today} showProject={false} />
+      {open.map((task, index) => (
+        <TaskRow key={task.id} task={task} today={today} showProject={false} place={placeOf(index, open.length)} />
       ))}
       {done.length > 0 && <SectionTitle title="Terminées" detail={String(done.length)} />}
-      {done.map((task) => (
-        <TaskRow key={task.id} task={task} today={today} showProject={false} />
+      {done.map((task, index) => (
+        <TaskRow key={task.id} task={task} today={today} showProject={false} place={placeOf(index, done.length)} />
       ))}
       <Button
         variant={completed ? 'secondary' : 'ghost'}

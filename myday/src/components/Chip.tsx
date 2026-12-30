@@ -24,10 +24,16 @@ export function Chip({ label, selected, onPress, icon, dotColor, onClear }: Chip
         accessibilityState={{ selected }}
         hitSlop={{ top: 5, bottom: 5 }}
         onPress={onPress}
-        style={({ pressed }) => [styles.main, onClear && styles.mainWithClear, pressed && styles.pressed]}>
+        style={({ pressed }) => [styles.main, onClear && styles.mainWithClear, pressed && styles.pressed]}
+      >
         {icon && <Icon name={icon} size={16} color={selected ? colors.accent : colors.textMuted} />}
         {dotColor && <View style={[styles.dot, { backgroundColor: dotColor }]} />}
-        <AppText variant="label" muted={!selected} numberOfLines={1} style={[styles.text, selected && styles.selectedText]}>
+        <AppText
+          variant="label"
+          muted={!selected}
+          numberOfLines={1}
+          style={[styles.text, selected && styles.selectedText]}
+        >
           {label}
         </AppText>
       </Pressable>
@@ -37,7 +43,8 @@ export function Chip({ label, selected, onPress, icon, dotColor, onClear }: Chip
           accessibilityLabel={`Retirer ${label}`}
           hitSlop={{ top: 5, bottom: 5, right: 4 }}
           onPress={onClear}
-          style={styles.clear}>
+          style={styles.clear}
+        >
           <Icon name="x" size={14} color={colors.accent} />
         </Pressable>
       )}
@@ -49,12 +56,18 @@ interface ChipGroupProps<T> {
   options: readonly { value: T; label: string; color?: string }[];
   value: T;
   onChange: (value: T) => void;
+  align?: 'center' | 'left';
 }
 
 /** Choix unique parmi quelques options, sur plusieurs lignes si l'écran est étroit. */
-export function ChipGroup<T extends string | number | null>({ options, value, onChange }: ChipGroupProps<T>) {
+export function ChipGroup<T extends string | number | null>({
+  options,
+  value,
+  onChange,
+  align = 'center',
+}: ChipGroupProps<T>) {
   return (
-    <View style={styles.group}>
+    <View style={[styles.group, align === 'left' && styles.left]}>
       {options.map((option) => (
         <Chip
           key={String(option.value)}
@@ -70,6 +83,7 @@ export function ChipGroup<T extends string | number | null>({ options, value, on
 
 const styles = StyleSheet.create({
   group: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm },
+  left: { justifyContent: 'flex-start' },
   chip: {
     minHeight: 38,
     maxWidth: 220,
@@ -79,7 +93,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.cardRaised,
   },
   selected: { backgroundColor: colors.accentSoft },
-  main: { minHeight: 38, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md },
+  main: {
+    minHeight: 38,
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+  },
   mainWithClear: { paddingRight: spacing.xs },
   clear: { height: 38, width: 28, alignItems: 'center', justifyContent: 'center' },
   text: { flexShrink: 1 },

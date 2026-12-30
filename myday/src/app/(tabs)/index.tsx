@@ -4,25 +4,28 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { Button, IconButton } from '@/components/Button';
+import { Card, placeOf } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon } from '@/components/Icon';
-import { ListRow } from '@/components/ListRow';
+import { ListRow, RowGroup } from '@/components/ListRow';
 import { showToast } from '@/components/Overlays';
-import { ProgressBar } from '@/components/Progress';
 import { SectionTitle, TabScreen } from '@/components/Screen';
 import { OptionSheet, type Option } from '@/components/Sheet';
 import { EventRow } from '@/features/agenda/EventRow';
 import { NextEventBanner } from '@/features/agenda/NextEventBanner';
 import { getNextEvent, listEventsOfDay, type AgendaEvent } from '@/features/agenda/repository';
+import { DaySummary } from '@/features/day/DaySummary';
+import { WeekCard } from '@/features/day/WeekCard';
 import { getFocusSeconds, getStoredTimer } from '@/features/focus/repository';
 import { HabitBubble } from '@/features/habits/HabitCard';
 import { listHabits } from '@/features/habits/repository';
 import { listProjects } from '@/features/projects/repository';
+import { getStats } from '@/features/stats/repository';
 import { listTodayTasks, moveTasks } from '@/features/tasks/repository';
 import { TaskRow } from '@/features/tasks/TaskRow';
 import { useMutation, useQuery } from '@/hooks/useData';
 import { useMinute, useToday } from '@/hooks/useToday';
-import { colors, gutter, radius, spacing } from '@/theme';
+import { colors, radius, spacing } from '@/theme';
 import { capitalize, formatDayLong, formatDuration, plural } from '@/utils/dates';
 
 type Creation = 'task' | 'event' | 'habit' | 'project';
@@ -47,6 +50,7 @@ export default function HomeScreen() {
   const focusSeconds = useQuery(getFocusSeconds, today);
   const timer = useQuery(getStoredTimer);
   const projects = useQuery(listProjects);
+  const week = useQuery(getStats, today, 7);
 
   const create = (kind: Creation) => {
     if (kind === 'task') router.push({ pathname: '/quick-add', params: { day: today } });
@@ -55,7 +59,8 @@ export default function HomeScreen() {
     else router.push('/project-form');
   };
   const frame = {
-    title: capitalize(formatDayLong(today)),
+    title: "Aujourd'hui",
+    subtitle: capitalize(formatDayLong(today)),
     actions: (
       <>
         <IconButton icon="search" label="Rechercher" onPress={() => router.push('/search')} />
@@ -64,19 +69,16 @@ export default function HomeScreen() {
     ),
     fab: { label: 'Créer', onPress: () => setCreating(true) },
   };
-  if (!tasks || !events || !habits || !projects || nextEvent === undefined || focusSeconds === undefined) {
+  if (!tasks || !events || !habits || !projects || !week || nextEvent === undefined || focusSeconds === undefined) {
     return <TabScreen {...frame}>{null}</TabScreen>;
   }
 
   const late = tasks.filter((task) => task.completed_at === null && task.due_date !== null && task.due_date < today);
   const dayTasks = tasks.filter((task) => !late.includes(task));
   const dayHabits = habits.filter((habit) => habit.scheduledToday);
-  const total = tasks.length + dayHabits.length;
-  const done =
-    tasks.filter((task) => task.completed_at !== null).length + dayHabits.filter((habit) => habit.doneToday).length;
-  const openTasks = tasks.filter((task) => task.completed_at === null).length;
+  const tasksDone = tasks.filter((task) => task.completed_at !== null).length;
+  const habitsDone = dayHabits.filter((habit) => habit.doneToday).length;
   const isPast = (event: AgendaEvent) => (event.end_time ?? event.start_time ?? '24:00') < minute;
-  const eventsLeft = events.filter((event) => !isPast(event)).length;
   const activeProjects = projects.filter((project) => project.completed_at === null).length;
 
   // Tâches et événements mêlés dans l'ordre des heures, ce qui n'a pas d'heure à la fin.
@@ -90,18 +92,15 @@ export default function HomeScreen() {
     })),
   ].sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
 
-  const summary = [
-    openTasks > 0 ? plural(openTasks, 'tâche') : '',
-    eventsLeft > 0 ? plural(eventsLeft, 'événement') : '',
-  ].filter(Boolean);
-  const subtitle =
-    summary.length > 0 ? `${summary.join(' et ')} à venir`
-    : total > 0 && done === total ? 'Tout est fait, bravo !'
-    : 'Rien d’urgent pour l’instant';
-
   const postponeAll = () => {
     const previous = late.map((task) => ({ id: task.id, day: task.due_date! }));
-    void mutate((db) => moveTasks(db, late.map((task) => task.id), today)).then((moved) => {
+    void mutate((db) =>
+      moveTasks(
+        db,
+        late.map((task) => task.id),
+        today,
+      ),
+    ).then((moved) => {
       if (!moved) return;
       showToast({
         text: `${plural(previous.length, 'tâche')} ${previous.length > 1 ? 'replacées' : 'replacée'} aujourd'hui`,
@@ -118,24 +117,41 @@ export default function HomeScreen() {
 
   return (
     <>
-      <TabScreen {...frame} subtitle={subtitle}>
-        {total > 0 && (
-          <View style={styles.progress} accessible accessibilityLabel={`${done} sur ${total} faits aujourd'hui`}>
-            <View style={styles.flex}>
-              <ProgressBar progress={done / total} height={5} />
-            </View>
-            <AppText variant="caption" muted tabular>
-              {done}/{total}
-            </AppText>
-          </View>
-        )}
+      <TabScreen {...frame}>
+        <DaySummary
+          done={tasksDone + habitsDone}
+          total={tasks.length + dayHabits.length}
+          metrics={[
+            {
+              icon: 'circle-check',
+              label: 'Tâches',
+              value: String(tasksDone),
+              of: String(tasks.length),
+              onPress: () => router.navigate('/tasks'),
+            },
+            {
+              icon: 'repeat',
+              label: 'Habitudes',
+              value: String(habitsDone),
+              of: String(dayHabits.length),
+              onPress: () => router.navigate('/habits'),
+            },
+            {
+              icon: 'timer',
+              label: 'Focus',
+              value: formatDuration(focusSeconds),
+              onPress: () => router.navigate('/focus'),
+            },
+          ]}
+        />
 
         {timer ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Revenir au minuteur en cours"
             onPress={() => router.navigate('/focus')}
-            style={({ pressed }) => [styles.banner, pressed && styles.pressed]}>
+            style={({ pressed }) => [styles.banner, pressed && styles.pressed]}
+          >
             <Icon name="timer" size={22} color={colors.accent} />
             <AppText variant="heading" style={styles.flex}>
               {timer.phase === 'focus' ? 'Session Focus en cours' : 'Pause en cours'}
@@ -154,20 +170,27 @@ export default function HomeScreen() {
               color={colors.danger}
               action={<Button variant="ghost" label="Tout mettre à aujourd'hui" onPress={postponeAll} />}
             />
-            {late.map((task) => (
-              <TaskRow key={task.id} task={task} today={today} />
+            {late.map((task, index) => (
+              <TaskRow key={task.id} task={task} today={today} place={placeOf(index, late.length)} />
             ))}
           </>
         )}
 
         {program.length > 0 ? (
           <>
-            <SectionTitle title="Programme" />
-            {program.map(({ key, event, task }) =>
+            <SectionTitle title="Programme" detail={String(program.length)} />
+            {program.map(({ key, event, task }, index) =>
               event ? (
-                <EventRow key={key} event={event} past={isPast(event)} />
+                <EventRow key={key} event={event} past={isPast(event)} place={placeOf(index, program.length)} />
               ) : (
-                <TaskRow key={key} task={task!} today={today} showDay={false} timeColumn />
+                <TaskRow
+                  key={key}
+                  task={task!}
+                  today={today}
+                  showDay={false}
+                  timeColumn
+                  place={placeOf(index, program.length)}
+                />
               ),
             )}
           </>
@@ -184,50 +207,56 @@ export default function HomeScreen() {
 
         {dayHabits.length > 0 && (
           <>
-            <SectionTitle title="Habitudes" />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.habits}>
-              {dayHabits.map((habit) => (
-                <HabitBubble key={habit.id} habit={habit} today={today} />
-              ))}
-            </ScrollView>
+            <SectionTitle title="Habitudes" detail={`${habitsDone}/${dayHabits.length}`} />
+            <Card style={styles.habitsCard}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.habits}>
+                {dayHabits.map((habit) => (
+                  <HabitBubble key={habit.id} habit={habit} today={today} />
+                ))}
+              </ScrollView>
+            </Card>
           </>
         )}
 
+        <SectionTitle title="Cette semaine" />
+        <WeekCard days={week} today={today} />
         <View style={styles.links}>
-          <ListRow
-            icon="folder"
-            label="Projets"
-            detail={activeProjects > 0 ? `${activeProjects} en cours` : 'Aucun en cours'}
-            onPress={() => router.push('/projects')}
-          />
-          <ListRow
-            icon="chart-no-axes-column"
-            label="Statistiques"
-            detail={`${formatDuration(focusSeconds)} de Focus aujourd'hui`}
-            onPress={() => router.push('/stats')}
-          />
+          <RowGroup>
+            <ListRow
+              icon="folder"
+              label="Projets"
+              detail={activeProjects > 0 ? `${activeProjects} en cours` : 'Aucun en cours'}
+              onPress={() => router.push('/projects')}
+            />
+          </RowGroup>
         </View>
       </TabScreen>
-      <OptionSheet visible={creating} onClose={() => setCreating(false)} title="Créer" options={CREATIONS} onSelect={create} />
+      <OptionSheet
+        visible={creating}
+        onClose={() => setCreating(false)}
+        title="Créer"
+        options={CREATIONS}
+        onSelect={create}
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  progress: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: gutter, paddingBottom: spacing.sm },
   banner: {
     minHeight: 60,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
     marginHorizontal: spacing.lg,
-    marginTop: spacing.sm,
+    marginTop: spacing.md,
     paddingHorizontal: spacing.lg,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     backgroundColor: colors.accentSoft,
   },
   pressed: { opacity: 0.75 },
-  habits: { gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.xs },
-  links: { marginTop: spacing.xl, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  habitsCard: { paddingHorizontal: 0, paddingVertical: spacing.md },
+  habits: { gap: spacing.sm, paddingHorizontal: spacing.md },
+  links: { marginTop: spacing.md },
 });

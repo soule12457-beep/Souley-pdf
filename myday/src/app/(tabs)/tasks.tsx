@@ -1,18 +1,25 @@
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRouter, useScrollToTop } from 'expo-router';
+import { useRef, useState } from 'react';
 import { ScrollView, SectionList, StyleSheet, View } from 'react-native';
 
+import { AppText } from '@/components/AppText';
 import { IconButton } from '@/components/Button';
+import { placeOf } from '@/components/Card';
+import { Chip } from '@/components/Chip';
 import { EmptyState } from '@/components/EmptyState';
 import { FAB_SPACE } from '@/components/Fab';
+import { ProgressBar } from '@/components/Progress';
 import { SectionTitle, TabFrame } from '@/components/Screen';
 import { FilterTabs, Segmented } from '@/components/Segmented';
 import { ProjectList } from '@/features/projects/ProjectList';
-import { countOpenTasks, listTasks, type Task, type TaskFilter } from '@/features/tasks/repository';
+import { listProjects } from '@/features/projects/repository';
+import { applyCriteria, isFiltering, NO_CRITERIA } from '@/features/tasks/filters';
+import { FilterSheet } from '@/features/tasks/FilterSheet';
+import { countTasks, getDayProgress, listTasks, type Task, type TaskFilter } from '@/features/tasks/repository';
 import { TaskRow } from '@/features/tasks/TaskRow';
 import { useQuery } from '@/hooks/useData';
 import { useToday } from '@/hooks/useToday';
-import { colors, spacing } from '@/theme';
+import { colors, gutter, spacing } from '@/theme';
 import { capitalize, formatDayMedium, type DayKey } from '@/utils/dates';
 
 const VIEWS = [
@@ -51,7 +58,8 @@ function toSections(tasks: Task[], filter: TaskFilter, today: DayKey): Section[]
     const key = late ? 'late' : day;
     const last = sections.at(-1);
     if (last?.key === key) last.data.push(task);
-    else sections.push({ key, title: late ? 'En retard' : capitalize(formatDayMedium(day, today)), late, data: [task] });
+    else
+      sections.push({ key, title: late ? 'En retard' : capitalize(formatDayMedium(day, today)), late, data: [task] });
   }
   return sections;
 }
@@ -59,48 +67,122 @@ function toSections(tasks: Task[], filter: TaskFilter, today: DayKey): Section[]
 export default function TasksScreen() {
   const router = useRouter();
   const today = useToday();
+  const list = useRef<SectionList<Task, Section>>(null);
+  // `scrollToLocation` échoue sur une liste vide : on passe par le défilement lui-même.
+  useScrollToTop(useRef({ scrollToTop: () => list.current?.getScrollResponder()?.scrollTo({ y: 0 }) }));
   const [view, setView] = useState<(typeof VIEWS)[number]['value']>('tasks');
   const [filter, setFilter] = useState<TaskFilter>('today');
+  const [criteria, setCriteria] = useState(NO_CRITERIA);
+  const [filtering, setFiltering] = useState(false);
   const tasks = useQuery(listTasks, filter, today);
-  const counts = useQuery(countOpenTasks, today);
+  const counts = useQuery(countTasks, today);
+  const progress = useQuery(getDayProgress, today);
+  const projects = useQuery(listProjects) ?? [];
   const addTask = () =>
-    router.push({ pathname: '/quick-add', params: filter === 'undated' ? {} : { day: today } });
+    router.push({
+      pathname: '/quick-add',
+      params: {
+        ...(filter === 'undated' ? {} : { day: today }),
+        ...(criteria.project ? { projectId: criteria.project } : {}),
+      },
+    });
+
+  const showTasks = view === 'tasks';
+  const active = isFiltering(criteria);
+  const project = projects.find((item) => item.id === criteria.project);
+  const visible = tasks && applyCriteria(tasks, criteria);
+  const showProgress = showTasks && progress !== undefined && progress.total > 0;
 
   return (
     <TabFrame
-      title={view === 'tasks' ? 'Tâches' : 'Projets'}
-      actions={<IconButton icon="search" label="Rechercher" onPress={() => router.push('/search')} />}
+      title={showTasks ? 'Tâches' : 'Projets'}
+      actions={
+        <>
+          {showTasks && (
+            <IconButton
+              icon="sliders-horizontal"
+              label="Filtrer"
+              color={active ? colors.accent : undefined}
+              onPress={() => setFiltering(true)}
+            />
+          )}
+          <IconButton icon="search" label="Rechercher" onPress={() => router.push('/search')} />
+        </>
+      }
       fab={
-        view === 'tasks'
+        showTasks
           ? { label: 'Ajouter une tâche', onPress: addTask }
           : { label: 'Nouveau projet', onPress: () => router.push('/project-form') }
-      }>
+      }
+    >
       <View style={styles.views}>
         <Segmented options={VIEWS} value={view} onChange={setView} />
       </View>
-      {view === 'projects' ? (
-        <ScrollView contentContainerStyle={styles.list}>
+      {!showTasks ? (
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.projects}>
           <ProjectList />
         </ScrollView>
       ) : (
         <>
           <FilterTabs
-            options={FILTERS.map((item) => ({
-              ...item,
-              count: item.value === 'done' ? undefined : counts?.[item.value],
-            }))}
+            options={FILTERS.map((item) => ({ ...item, count: counts?.[item.value] }))}
             value={filter}
             onChange={setFilter}
           />
-          {tasks && (
+          {active && (
+            <View style={styles.criteria}>
+              {criteria.minPriority > 0 && (
+                <Chip
+                  icon="flag"
+                  label={criteria.minPriority === 2 ? 'Priorité haute' : 'Moyenne et haute'}
+                  selected
+                  onPress={() => setFiltering(true)}
+                  onClear={() => setCriteria({ ...criteria, minPriority: 0 })}
+                />
+              )}
+              {criteria.project !== null && (
+                <Chip
+                  dotColor={project?.color}
+                  label={project?.name ?? 'Sans projet'}
+                  selected
+                  onPress={() => setFiltering(true)}
+                  onClear={() => setCriteria({ ...criteria, project: null })}
+                />
+              )}
+            </View>
+          )}
+          {visible && (
             <SectionList
+              ref={list}
               // Une clé par filtre remet la liste en haut quand on en change.
               key={filter}
-              sections={toSections(tasks, filter, today)}
+              sections={toSections(visible, filter, today)}
               keyExtractor={(task) => String(task.id)}
               stickySectionHeadersEnabled={false}
+              showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.list}
-              ListEmptyComponent={<EmptyState icon={filter === 'done' ? 'check-check' : 'sun'} {...EMPTY[filter]} />}
+              ListHeaderComponent={
+                showProgress && filter === 'today' ? (
+                  <DayProgressLine done={progress.done} total={progress.total} />
+                ) : undefined
+              }
+              ListEmptyComponent={
+                active ? (
+                  <EmptyState
+                    icon="sliders-horizontal"
+                    title="Aucune tâche avec ce filtre"
+                    action={{ label: 'Effacer le filtre', icon: 'x', onPress: () => setCriteria(NO_CRITERIA) }}
+                  />
+                ) : filter === 'today' && showProgress ? (
+                  <EmptyState
+                    icon="check-check"
+                    title="Tout est fait, bravo !"
+                    message="Retrouve tes tâches dans Terminées."
+                  />
+                ) : (
+                  <EmptyState icon={filter === 'done' ? 'check-check' : 'sun'} {...EMPTY[filter]} />
+                )
+              }
               renderSectionHeader={({ section }) =>
                 section.title ? (
                   <SectionTitle
@@ -108,20 +190,62 @@ export default function TasksScreen() {
                     detail={String(section.data.length)}
                     color={section.late ? colors.danger : undefined}
                   />
-                ) : null
+                ) : (
+                  <View style={styles.untitled} />
+                )
               }
-              renderItem={({ item, section }) => (
-                <TaskRow task={item} today={today} showDay={section.late || filter === 'done'} />
+              renderItem={({ item, index, section }) => (
+                <TaskRow
+                  task={item}
+                  today={today}
+                  showDay={section.late || filter === 'done'}
+                  place={placeOf(index, section.data.length)}
+                />
               )}
             />
           )}
         </>
       )}
+      <FilterSheet
+        visible={filtering}
+        onClose={() => setFiltering(false)}
+        value={criteria}
+        projects={projects.filter((item) => item.completed_at === null)}
+        onChange={setCriteria}
+      />
     </TabFrame>
+  );
+}
+
+function DayProgressLine({ done, total }: { done: number; total: number }) {
+  const percent = Math.round((done / total) * 100);
+  return (
+    <View style={styles.progress} accessible accessibilityLabel={`${done} sur ${total} terminées, ${percent} %`}>
+      <View style={styles.progressText}>
+        <AppText variant="label" muted>
+          {done} sur {total} terminées
+        </AppText>
+        <AppText variant="label" tabular style={{ color: colors.accent }}>
+          {percent} %
+        </AppText>
+      </View>
+      <ProgressBar progress={done / total} height={6} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   views: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
-  list: { paddingTop: spacing.xs, paddingBottom: FAB_SPACE },
+  criteria: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+  },
+  projects: { paddingTop: spacing.md, paddingBottom: FAB_SPACE },
+  list: { paddingBottom: FAB_SPACE },
+  untitled: { height: spacing.lg },
+  progress: { gap: spacing.sm, paddingHorizontal: gutter, paddingTop: spacing.lg },
+  progressText: { flexDirection: 'row', justifyContent: 'space-between' },
 });

@@ -3,13 +3,15 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { EmptyState } from '@/components/EmptyState';
+import { HeroSurface } from '@/components/HeroSurface';
+import { ProgressRing } from '@/components/Progress';
 import { SectionTitle, TabScreen } from '@/components/Screen';
 import { HabitCard } from '@/features/habits/HabitCard';
 import { listHabits } from '@/features/habits/repository';
 import { useQuery } from '@/hooks/useData';
 import { useToday } from '@/hooks/useToday';
-import { colors, spacing } from '@/theme';
-import { lastDays, WEEKDAY_INITIALS, weekdayIndex } from '@/utils/dates';
+import { spacing } from '@/theme';
+import { plural } from '@/utils/dates';
 
 export default function HabitsScreen() {
   const router = useRouter();
@@ -19,13 +21,10 @@ export default function HabitsScreen() {
   const others = habits?.filter((habit) => !habit.scheduledToday) ?? [];
   const done = planned.filter((habit) => habit.doneToday).length;
   const addHabit = () => router.push('/habit-form');
-  const subtitle =
-    planned.length === 0 ? undefined
-    : done === planned.length ? 'Toutes faites aujourd’hui, bravo !'
-    : `${done} sur ${planned.length} aujourd’hui`;
+  const bestStreak = Math.max(0, ...(habits ?? []).map((habit) => habit.streak));
 
   return (
-    <TabScreen title="Habitudes" subtitle={subtitle} fab={{ label: 'Ajouter une habitude', onPress: addHabit }}>
+    <TabScreen title="Habitudes" fab={{ label: 'Ajouter une habitude', onPress: addHabit }}>
       {habits?.length === 0 && (
         <EmptyState
           icon="repeat"
@@ -34,19 +33,33 @@ export default function HabitsScreen() {
           action={{ label: 'Créer une habitude', onPress: addHabit }}
         />
       )}
-      {!!habits?.length && (
-        <View style={styles.days} importantForAccessibility="no-hide-descendants" aria-hidden>
-          {lastDays(today, 7).map((day) => (
-            <View key={day} style={styles.day}>
-              <AppText variant="caption" style={{ color: day === today ? colors.accent : colors.textFaint }}>
-                {WEEKDAY_INITIALS[weekdayIndex(day)]}
+      {planned.length > 0 && (
+        <HeroSurface>
+          <View style={styles.hero} accessible accessibilityLabel={`${done} sur ${planned.length} aujourd'hui`}>
+            <ProgressRing
+              size={64}
+              strokeWidth={6}
+              progress={done / planned.length}
+              trackColor="rgba(255, 255, 255, 0.09)"
+            >
+              <AppText variant="label" tabular maxFontSizeMultiplier={1}>
+                {done}/{planned.length}
               </AppText>
-              <AppText variant="label" tabular style={{ color: day === today ? colors.accent : colors.textMuted }}>
-                {Number(day.slice(8))}
+            </ProgressRing>
+            <View style={styles.heroText}>
+              <AppText variant="heading">
+                {done === planned.length
+                  ? 'Toutes faites, bravo !'
+                  : `Encore ${plural(planned.length - done, 'habitude')} aujourd’hui`}
+              </AppText>
+              <AppText variant="caption" muted>
+                {bestStreak > 0
+                  ? `Plus longue série en cours : ${plural(bestStreak, 'jour')}`
+                  : 'Commence une série dès aujourd’hui'}
               </AppText>
             </View>
-          ))}
-        </View>
+          </View>
+        </HeroSurface>
       )}
       {planned.map((habit) => (
         <HabitCard key={habit.id} habit={habit} today={today} />
@@ -60,13 +73,6 @@ export default function HabitsScreen() {
 }
 
 const styles = StyleSheet.create({
-  days: {
-    flexDirection: 'row',
-    marginBottom: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  day: { flex: 1, alignItems: 'center' },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, padding: spacing.lg },
+  heroText: { flex: 1, gap: 2 },
 });

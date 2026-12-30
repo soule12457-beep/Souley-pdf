@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { colors, gutter, radius, spacing } from '@/theme';
+import { colors, radius, spacing } from '@/theme';
 
 import { AppText } from './AppText';
 import { IconButton } from './Button';
@@ -28,7 +28,8 @@ export function ListRow({ icon, iconColor = colors.textMuted, label, detail, onP
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
       {icon && <Icon name={icon} color={danger ? colors.danger : iconColor} />}
       <View style={styles.text}>
         <AppText numberOfLines={2} style={danger && { color: colors.danger }}>
@@ -58,7 +59,13 @@ interface PropertyRowProps {
 
 /** Ligne d'un formulaire : le nom à gauche, la valeur choisie à droite. */
 export function PropertyRow({
-  icon, label, value, placeholder = 'Aucun', valueColor = colors.accent, onPress, onClear,
+  icon,
+  label,
+  value,
+  placeholder = 'Aucun',
+  valueColor = colors.accent,
+  onPress,
+  onClear,
 }: PropertyRowProps) {
   const clearable = value !== null && onClear !== undefined;
   return (
@@ -67,10 +74,15 @@ export function PropertyRow({
         accessibilityRole="button"
         accessibilityLabel={`${label} : ${value ?? placeholder}`}
         onPress={onPress}
-        style={({ pressed }) => [styles.propertyMain, clearable && styles.withClear, pressed && styles.pressed]}>
+        style={({ pressed }) => [styles.propertyMain, clearable && styles.withClear, pressed && styles.pressed]}
+      >
         <Icon name={icon} size={19} color={value ? colors.text : colors.textFaint} />
         <AppText>{label}</AppText>
-        <AppText variant="label" numberOfLines={1} style={[styles.value, { color: value ? valueColor : colors.textFaint }]}>
+        <AppText
+          variant="label"
+          numberOfLines={1}
+          style={[styles.value, { color: value ? valueColor : colors.textFaint }]}
+        >
           {value ?? placeholder}
         </AppText>
       </Pressable>
@@ -80,13 +92,20 @@ export function PropertyRow({
 }
 
 const styles = StyleSheet.create({
-  group: { marginHorizontal: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.card, overflow: 'hidden' },
+  group: {
+    marginHorizontal: spacing.lg,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    backgroundColor: colors.card,
+    overflow: 'hidden',
+  },
   row: {
     minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    paddingHorizontal: gutter,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
   text: { flex: 1 },

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { colors, gutter } from '@/theme';
+import { colors, spacing } from '@/theme';
 import { formatDayMedium, formatDayShort, WEEKDAY_INITIALS, weekdayIndex, type DayKey } from '@/utils/dates';
 
 import { AppText } from './AppText';
@@ -35,7 +35,8 @@ export function BarChart({ summary, data, formatValue, today }: BarChartProps) {
             accessibilityRole="button"
             accessibilityLabel={`${formatDayShort(item.day, today)} : ${formatValue(item.value)}`}
             onPress={() => setSelectedDay(item.day === selectedDay ? null : item.day)}
-            style={styles.column}>
+            style={styles.column}
+          >
             <View
               style={[
                 styles.bar,
@@ -53,7 +54,8 @@ export function BarChart({ summary, data, formatValue, today }: BarChartProps) {
             <AppText
               key={item.day}
               variant="caption"
-              style={[styles.initial, item.day === today && { color: colors.text }]}>
+              style={[styles.initial, item.day === today && { color: colors.text }]}
+            >
               {WEEKDAY_INITIALS[weekdayIndex(item.day)]}
             </AppText>
           ))
@@ -73,7 +75,7 @@ export function BarChart({ summary, data, formatValue, today }: BarChartProps) {
 }
 
 const styles = StyleSheet.create({
-  root: { gap: 10, paddingHorizontal: gutter },
+  root: { gap: 10, paddingHorizontal: spacing.lg },
   plot: { height: HEIGHT, flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border },
   column: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'flex-end' },
   bar: { width: '100%', maxWidth: 24, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: colors.accent },

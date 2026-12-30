@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 
+import { placeOf } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
 import { SectionTitle } from '@/components/Screen';
 import { useQuery } from '@/hooks/useData';
@@ -27,12 +28,12 @@ export function ProjectList() {
           action={{ label: 'Nouveau projet', onPress: () => router.push('/project-form') }}
         />
       )}
-      {active.map((project) => (
-        <ProjectCard key={project.id} project={project} today={today} />
+      {active.map((project, index) => (
+        <ProjectCard key={project.id} project={project} today={today} place={placeOf(index, active.length)} />
       ))}
       {completed.length > 0 && <SectionTitle title="Terminés" detail={String(completed.length)} />}
-      {completed.map((project) => (
-        <ProjectCard key={project.id} project={project} today={today} />
+      {completed.map((project, index) => (
+        <ProjectCard key={project.id} project={project} today={today} place={placeOf(index, completed.length)} />
       ))}
     </>
   );

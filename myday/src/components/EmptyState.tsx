@@ -10,7 +10,7 @@ interface EmptyStateProps {
   icon: IconName;
   title: string;
   message?: string;
-  action?: { label: string; onPress: () => void };
+  action?: { label: string; icon?: IconName; onPress: () => void };
 }
 
 export function EmptyState({ icon, title, message, action }: EmptyStateProps) {
@@ -27,7 +27,15 @@ export function EmptyState({ icon, title, message, action }: EmptyStateProps) {
           {message}
         </AppText>
       )}
-      {action && <Button variant="secondary" icon="plus" label={action.label} onPress={action.onPress} style={styles.action} />}
+      {action && (
+        <Button
+          variant="secondary"
+          icon={action.icon ?? 'plus'}
+          label={action.label}
+          onPress={action.onPress}
+          style={styles.action}
+        />
+      )}
     </View>
   );
 }

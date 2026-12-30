@@ -3,11 +3,13 @@ import { useState } from 'react';
 import { ScrollView, SectionList, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/Button';
+import { Card, placeOf } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
 import { FAB_SPACE } from '@/components/Fab';
 import { MonthGrid } from '@/components/MonthGrid';
 import { SectionTitle, TabFrame } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
+import { SwipePager } from '@/components/SwipePager';
 import { DayTimeline } from '@/features/agenda/DayTimeline';
 import { EventRow } from '@/features/agenda/EventRow';
 import { listDayMarks, listEventsBetween, listEventsOfDay, type AgendaEvent } from '@/features/agenda/repository';
@@ -17,7 +19,17 @@ import { TaskRow } from '@/features/tasks/TaskRow';
 import { useQuery } from '@/hooks/useData';
 import { useToday } from '@/hooks/useToday';
 import { colors, spacing } from '@/theme';
-import { addDays, capitalize, formatDayLong, formatDayMedium, monthGrid, monthOf, startOfWeek, type DayKey } from '@/utils/dates';
+import {
+  addDays,
+  addMonths,
+  capitalize,
+  formatDayLong,
+  formatDayMedium,
+  monthGrid,
+  monthOf,
+  startOfWeek,
+  type DayKey,
+} from '@/utils/dates';
 
 const VIEWS = [
   { value: 'day', label: 'Jour' },
@@ -52,7 +64,8 @@ export default function AgendaScreen() {
       fab={{
         label: 'Ajouter un événement',
         onPress: () => router.push({ pathname: '/event-form', params: { day: view === 'list' ? today : selected } }),
-      }}>
+      }}
+    >
       <View style={styles.views}>
         <Segmented options={VIEWS} value={view} onChange={changeView} />
       </View>
@@ -83,37 +96,58 @@ function DayView({ selected, today, onSelect }: DayViewProps) {
   const tasks = useQuery(listTasksOfDay, selected);
   return (
     <>
-      <WeekStrip selected={selected} today={today} marks={marks} onSelect={onSelect} />
+      <SwipePager onPrevious={() => onSelect(addDays(selected, -7))} onNext={() => onSelect(addDays(selected, 7))}>
+        <WeekStrip selected={selected} today={today} marks={marks} onSelect={onSelect} />
+      </SwipePager>
       {events && tasks && <DayTimeline day={selected} today={today} events={events} tasks={tasks} />}
     </>
   );
 }
 
 function MonthView({
-  selected, today, month, onChangeMonth, onSelect,
+  selected,
+  today,
+  month,
+  onChangeMonth,
+  onSelect,
 }: DayViewProps & { month: string; onChangeMonth: (month: string) => void }) {
   const weeks = monthGrid(month);
   const marks = useMarks(weeks[0]![0]!, weeks.at(-1)![6]!);
   const events = useQuery(listEventsOfDay, selected);
   const tasks = useQuery(listTasksOfDay, selected);
+  const count = (events?.length ?? 0) + (tasks?.length ?? 0);
   return (
     <ScrollView contentContainerStyle={styles.list}>
-      <View style={styles.month}>
-        <MonthGrid
-          month={month}
+      <Card style={styles.month}>
+        <SwipePager
+          onPrevious={() => onChangeMonth(addMonths(month, -1))}
+          onNext={() => onChangeMonth(addMonths(month, 1))}
+        >
+          <MonthGrid
+            month={month}
+            today={today}
+            selected={selected}
+            marks={marks}
+            onChangeMonth={onChangeMonth}
+            onSelect={onSelect}
+          />
+        </SwipePager>
+      </Card>
+      <SectionTitle title={capitalize(formatDayLong(selected))} detail={count > 0 ? String(count) : undefined} />
+      {events?.length === 0 && tasks?.length === 0 && <EmptyState icon="calendar" title="Rien de prévu ce jour-là" />}
+      {events?.map((event, index) => (
+        <EventRow key={event.id} event={event} place={placeOf(index, count)} />
+      ))}
+      {tasks?.map((task, index) => (
+        <TaskRow
+          key={task.id}
+          task={task}
           today={today}
-          selected={selected}
-          marks={marks}
-          onChangeMonth={onChangeMonth}
-          onSelect={onSelect}
+          showDay={false}
+          timeColumn
+          place={placeOf((events?.length ?? 0) + index, count)}
         />
-      </View>
-      <SectionTitle title={capitalize(formatDayLong(selected))} />
-      {events?.length === 0 && tasks?.length === 0 && (
-        <EmptyState icon="calendar" title="Rien de prévu ce jour-là" />
-      )}
-      {events?.map((event) => <EventRow key={event.id} event={event} />)}
-      {tasks?.map((task) => <TaskRow key={task.id} task={task} today={today} showDay={false} timeColumn />)}
+      ))}
     </ScrollView>
   );
 }
@@ -142,13 +176,13 @@ function UpcomingView({ today }: { today: DayKey }) {
           color={section.day === today ? colors.accent : undefined}
         />
       )}
-      renderItem={({ item }) => <EventRow event={item} />}
+      renderItem={({ item, index, section }) => <EventRow event={item} place={placeOf(index, section.data.length)} />}
     />
   );
 }
 
 const styles = StyleSheet.create({
   views: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
-  month: { paddingHorizontal: spacing.md },
+  month: { marginTop: spacing.sm, padding: spacing.sm },
   list: { paddingBottom: FAB_SPACE },
 });

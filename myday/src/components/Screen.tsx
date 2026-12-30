@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { useScrollToTop } from 'expo-router';
+import { useRef, type ComponentRef, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, gutter, spacing } from '@/theme';
+import { colors, gutter, radius, spacing } from '@/theme';
 
 import { AppText } from './AppText';
 import { Fab, FAB_SPACE } from './Fab';
@@ -41,11 +42,19 @@ export function TabFrame({ title, subtitle, actions, fab, children }: TabFramePr
   );
 }
 
-/** Onglet dont le contenu tient dans un simple défilement. */
+/** Onglet dont le contenu tient dans un simple défilement. Toucher l'onglet actif ramène en haut. */
 export function TabScreen({ children, ...frame }: TabFrameProps) {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(scroll);
   return (
     <TabFrame {...frame}>
-      <ScrollView contentContainerStyle={{ paddingBottom: frame.fab ? FAB_SPACE : spacing.xl }}>{children}</ScrollView>
+      <ScrollView
+        ref={scroll}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: frame.fab ? FAB_SPACE : spacing.xl }}
+      >
+        {children}
+      </ScrollView>
     </TabFrame>
   );
 }
@@ -57,7 +66,8 @@ export function StackScreen({ children }: { children: ReactNode }) {
     <ScrollView
       style={styles.root}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}>
+      contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}
+    >
       {children}
     </ScrollView>
   );
@@ -74,13 +84,15 @@ interface SectionTitleProps {
 export function SectionTitle({ title, detail, color, action }: SectionTitleProps) {
   return (
     <View style={styles.section}>
-      <AppText variant="label" accessibilityRole="header" style={color ? { color } : undefined}>
+      <AppText variant="section" accessibilityRole="header" style={color ? { color } : undefined}>
         {title}
       </AppText>
       {detail && (
-        <AppText variant="caption" tabular style={styles.detail}>
-          {detail}
-        </AppText>
+        <View style={styles.badge}>
+          <AppText variant="caption" tabular style={{ color: color ?? colors.textMuted }}>
+            {detail}
+          </AppText>
+        </View>
       )}
       <View style={styles.flex} />
       {action}
@@ -104,11 +116,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    minHeight: 40,
-    marginTop: spacing.md,
+    minHeight: 48,
+    marginTop: spacing.lg,
     paddingLeft: gutter,
     paddingRight: spacing.md,
     backgroundColor: colors.background,
   },
-  detail: { color: colors.textFaint },
+  badge: {
+    minWidth: 24,
+    alignItems: 'center',
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    borderRadius: radius.full,
+    backgroundColor: colors.cardRaised,
+  },
 });

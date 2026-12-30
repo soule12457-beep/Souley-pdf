@@ -84,7 +84,7 @@ function HabitForm({ id, initial }: { id: number | null; initial: HabitInput }) 
               <Pressable
                 key={index}
                 accessibilityRole="checkbox"
-                accessibilityState={{ checked: active }}
+                aria-checked={active}
                 accessibilityLabel={WEEKDAY_NAMES[index]}
                 onPress={() => toggleDay(index)}
                 style={[styles.day, active && { backgroundColor: form.color }]}>
@@ -115,7 +115,7 @@ function HabitForm({ id, initial }: { id: number | null; initial: HabitInput }) 
               <Pressable
                 key={icon.name}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: active }}
+                aria-checked={active}
                 accessibilityLabel={icon.label}
                 onPress={() => update({ icon: icon.name })}
                 style={styles.iconCell}>

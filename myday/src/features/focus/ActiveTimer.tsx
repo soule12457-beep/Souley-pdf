@@ -7,7 +7,7 @@ import { Button } from '@/components/Button';
 import { ProgressRing } from '@/components/Progress';
 import { getTask } from '@/features/tasks/repository';
 import { useMutation, useQuery } from '@/hooks/useData';
-import { colors, gutter, spacing } from '@/theme';
+import { colors, fonts, gutter, spacing } from '@/theme';
 import { formatClock } from '@/utils/dates';
 
 import { finishTimer, storeTimer } from './repository';
@@ -29,8 +29,7 @@ export function ActiveTimer({ timer, ringSize }: { timer: FocusTimer; ringSize: 
   const elapsed = elapsedMs(timer, now);
   const isFocus = timer.phase === 'focus';
   // On arrondit vers le haut le temps restant : 25:00 s'affiche au départ, 00:00 seulement à la fin.
-  const seconds =
-    timer.plannedMs === null ? Math.floor(elapsed / 1000) : Math.ceil((timer.plannedMs - elapsed) / 1000);
+  const seconds = timer.plannedMs === null ? Math.floor(elapsed / 1000) : Math.ceil((timer.plannedMs - elapsed) / 1000);
   const willBeSaved = isFocus && elapsed >= MIN_SESSION_MS;
 
   const togglePause = () => {
@@ -45,7 +44,8 @@ export function ActiveTimer({ timer, ringSize }: { timer: FocusTimer; ringSize: 
         size={ringSize}
         strokeWidth={8}
         color={paused ? colors.textFaint : isFocus ? colors.accent : colors.success}
-        progress={timer.plannedMs === null ? 0 : elapsed / timer.plannedMs}>
+        progress={timer.plannedMs === null ? 0 : elapsed / timer.plannedMs}
+      >
         <AppText maxFontSizeMultiplier={1} tabular accessibilityRole="timer" style={clockStyle}>
           {formatClock(Math.max(0, seconds))}
         </AppText>
@@ -85,7 +85,7 @@ export function ActiveTimer({ timer, ringSize }: { timer: FocusTimer; ringSize: 
 }
 
 /** Grand affichage du temps, commun au réglage et au minuteur en marche. */
-export const clockStyle = { fontFamily: 'Geist_500Medium', fontSize: 52, lineHeight: 62, letterSpacing: -1.5 } as const;
+export const clockStyle = { fontFamily: fonts.titleMedium, fontSize: 50, lineHeight: 62, letterSpacing: -1.8 } as const;
 
 const styles = StyleSheet.create({
   root: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xl, paddingHorizontal: gutter },

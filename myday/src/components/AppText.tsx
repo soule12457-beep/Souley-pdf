@@ -2,7 +2,7 @@ import { StyleSheet, Text, type TextProps } from 'react-native';
 
 import { colors, fonts } from '@/theme';
 
-type Variant = 'display' | 'title' | 'heading' | 'body' | 'label' | 'caption';
+type Variant = 'figure' | 'title' | 'section' | 'heading' | 'body' | 'label' | 'caption';
 
 export interface AppTextProps extends TextProps {
   variant?: Variant;
@@ -25,9 +25,10 @@ const styles = StyleSheet.create({
   base: { color: colors.text },
   muted: { color: colors.textMuted },
   tabular: { fontVariant: ['tabular-nums'] },
-  display: { fontFamily: fonts.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.8 },
-  title: { fontFamily: fonts.semibold, fontSize: 25, lineHeight: 31, letterSpacing: -0.5 },
-  heading: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, letterSpacing: -0.1 },
+  figure: { fontFamily: fonts.title, fontSize: 24, lineHeight: 30, letterSpacing: -0.6 },
+  title: { fontFamily: fonts.title, fontSize: 26, lineHeight: 33, letterSpacing: -0.7 },
+  section: { fontFamily: fonts.titleMedium, fontSize: 17, lineHeight: 23, letterSpacing: -0.3 },
+  heading: { fontFamily: fonts.titleMedium, fontSize: 16, lineHeight: 22, letterSpacing: -0.2 },
   body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22 },
   label: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20 },
   caption: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18 },

@@ -13,7 +13,8 @@ export function Fab({ label, onPress }: { label: string; onPress: () => void }) 
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.fab, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.fab, pressed && styles.pressed]}
+    >
       <Icon name="plus" size={26} color={colors.onAccent} />
     </Pressable>
   );
@@ -30,7 +31,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 18,
     backgroundColor: colors.accentFill,
-    elevation: 4,
+    boxShadow: '0 6px 18px rgba(112, 89, 220, 0.35)',
   },
   pressed: { transform: [{ scale: 0.94 }] },
 });

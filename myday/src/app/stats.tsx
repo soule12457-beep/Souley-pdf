@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { BarChart } from '@/components/BarChart';
+import { Card } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
 import { ProgressBar } from '@/components/Progress';
 import { SectionTitle, StackScreen } from '@/components/Screen';
@@ -26,14 +27,17 @@ const countTasks = (value: number) => plural(value, 'tâche');
 const percent = (value: number) => `${Math.round(value)} %`;
 
 /** Comment lire chaque mesure : par jour, sur une période, et en texte. */
-const METRICS: Record<Metric, {
-  label: string;
-  title: string;
-  ofDay: (day: DayStats) => number;
-  total: (days: DayStats[]) => number;
-  format: (value: number) => string;
-  short: (value: number) => string;
-}> = {
+const METRICS: Record<
+  Metric,
+  {
+    label: string;
+    title: string;
+    ofDay: (day: DayStats) => number;
+    total: (days: DayStats[]) => number;
+    format: (value: number) => string;
+    short: (value: number) => string;
+  }
+> = {
   tasks: {
     label: 'Tâches',
     title: 'Tâches terminées',
@@ -54,7 +58,11 @@ const METRICS: Record<Metric, {
     label: 'Habitudes',
     title: 'Habitudes réussies',
     ofDay: (day) => rate(day.habitsDone, day.habitsPlanned),
-    total: (days) => rate(sum(days, (day) => day.habitsDone), sum(days, (day) => day.habitsPlanned)),
+    total: (days) =>
+      rate(
+        sum(days, (day) => day.habitsDone),
+        sum(days, (day) => day.habitsPlanned),
+      ),
     format: percent,
     short: percent,
   },
@@ -114,7 +122,8 @@ export default function StatsScreen() {
                   accessibilityState={{ selected }}
                   accessibilityLabel={`${item.title} : ${item.format(value)}${change ? `, ${change}` : ''}`}
                   onPress={() => setMetric(key)}
-                  style={[styles.metric, selected && styles.metricSelected]}>
+                  style={[styles.metric, selected && styles.metricSelected]}
+                >
                   <AppText variant="caption" style={{ color: selected ? colors.accent : colors.textMuted }}>
                     {item.label}
                   </AppText>
@@ -129,17 +138,21 @@ export default function StatsScreen() {
             })}
           </View>
           <SectionTitle title={chosen.title} />
-          <BarChart
-            key={`${metric}-${period}`}
-            summary={
-              total === 0 ? 'Rien sur cette période'
-              : metric === 'habits' ? `${percent(total)} en moyenne`
-              : `Meilleur jour : ${chosen.format(chosen.ofDay(best))}`
-            }
-            data={current.map((day) => ({ day: day.day, value: chosen.ofDay(day) }))}
-            formatValue={chosen.format}
-            today={today}
-          />
+          <Card style={styles.chart}>
+            <BarChart
+              key={`${metric}-${period}`}
+              summary={
+                total === 0
+                  ? 'Rien sur cette période'
+                  : metric === 'habits'
+                    ? `${percent(total)} en moyenne`
+                    : `Meilleur jour : ${chosen.format(chosen.ofDay(best))}`
+              }
+              data={current.map((day) => ({ day: day.day, value: chosen.ofDay(day) }))}
+              formatValue={chosen.format}
+              today={today}
+            />
+          </Card>
           {hasPrevious && (
             <AppText variant="caption" style={styles.note}>
               Évolutions par rapport aux {period} jours précédents.
@@ -148,29 +161,33 @@ export default function StatsScreen() {
           {projects.length > 0 && (
             <>
               <SectionTitle title="Focus par projet" />
-              {projects.map((project, index) => (
-                <Gauge
-                  key={index}
-                  label={project.name}
-                  value={formatDuration(project.seconds)}
-                  progress={project.seconds / longest}
-                  color={project.color}
-                />
-              ))}
+              <Card style={styles.gauges}>
+                {projects.map((project, index) => (
+                  <Gauge
+                    key={index}
+                    label={project.name}
+                    value={formatDuration(project.seconds)}
+                    progress={project.seconds / longest}
+                    color={project.color}
+                  />
+                ))}
+              </Card>
             </>
           )}
           {habits.length > 0 && (
             <>
               <SectionTitle title="Réussite par habitude" />
-              {habits.map((habit) => (
-                <Gauge
-                  key={habit.id}
-                  label={habit.name}
-                  value={`${habit.done}/${habit.planned}`}
-                  progress={habit.done / habit.planned}
-                  color={habit.color}
-                />
-              ))}
+              <Card style={styles.gauges}>
+                {habits.map((habit) => (
+                  <Gauge
+                    key={habit.id}
+                    label={habit.name}
+                    value={`${habit.done}/${habit.planned}`}
+                    progress={habit.done / habit.planned}
+                    color={habit.color}
+                  />
+                ))}
+              </Card>
             </>
           )}
         </>
@@ -198,11 +215,20 @@ function Gauge({ label, value, progress, color }: { label: string; value: string
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   period: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
-  metrics: { flexDirection: 'row', gap: spacing.xs, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
-  metric: { flex: 1, padding: spacing.sm + 2, borderRadius: radius.md },
-  metricSelected: { backgroundColor: colors.accentSoft },
+  metrics: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+  metric: {
+    flex: 1,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    backgroundColor: colors.card,
+  },
+  metricSelected: { backgroundColor: colors.accentSoft, borderColor: colors.accentFill },
   metricValue: { fontSize: 21, lineHeight: 28, letterSpacing: -0.4 },
   note: { paddingHorizontal: gutter, paddingTop: spacing.sm, color: colors.textFaint },
-  gauge: { gap: spacing.sm, paddingHorizontal: gutter, paddingBottom: spacing.lg },
+  chart: { paddingHorizontal: 0 },
+  gauges: { gap: spacing.lg },
+  gauge: { gap: spacing.sm },
   gaugeText: { flexDirection: 'row', gap: spacing.md },
 });

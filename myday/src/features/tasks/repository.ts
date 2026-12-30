@@ -50,36 +50,46 @@ const OPEN_ORDER = `ORDER BY t.due_date IS NULL, t.due_date, t.due_time IS NULL,
 export function listTasks(db: Db, filter: TaskFilter, today: string): Promise<Task[]> {
   switch (filter) {
     case 'today': // Les tâches en retard restent visibles tant qu'elles ne sont pas faites.
-      return db.getAllAsync<Task>(
-        `${SELECT} WHERE t.completed_at IS NULL AND t.due_date <= ? ${OPEN_ORDER}`,
-        today,
-      );
+      return db.getAllAsync<Task>(`${SELECT} WHERE t.completed_at IS NULL AND t.due_date <= ? ${OPEN_ORDER}`, today);
     case 'upcoming':
-      return db.getAllAsync<Task>(
-        `${SELECT} WHERE t.completed_at IS NULL AND t.due_date > ? ${OPEN_ORDER}`,
-        today,
-      );
+      return db.getAllAsync<Task>(`${SELECT} WHERE t.completed_at IS NULL AND t.due_date > ? ${OPEN_ORDER}`, today);
     case 'undated':
-      return db.getAllAsync<Task>(
-        `${SELECT} WHERE t.completed_at IS NULL AND t.due_date IS NULL ${OPEN_ORDER}`,
-      );
+      return db.getAllAsync<Task>(`${SELECT} WHERE t.completed_at IS NULL AND t.due_date IS NULL ${OPEN_ORDER}`);
     case 'done':
-      return db.getAllAsync<Task>(
-        `${SELECT} WHERE t.completed_at IS NOT NULL ORDER BY t.completed_at DESC LIMIT 200`,
-      );
+      return db.getAllAsync<Task>(`${SELECT} WHERE t.completed_at IS NOT NULL ORDER BY t.completed_at DESC LIMIT 200`);
   }
 }
 
-export type TaskCounts = Record<Exclude<TaskFilter, 'done'>, number>;
+export interface DayProgress {
+  done: number;
+  total: number;
+}
 
-export async function countOpenTasks(db: Db, today: string): Promise<TaskCounts> {
-  const row = await db.getFirstAsync<TaskCounts>(
-    `SELECT COALESCE(SUM(due_date <= ?), 0) AS today, COALESCE(SUM(due_date > ?), 0) AS upcoming,
-       COALESCE(SUM(due_date IS NULL), 0) AS undated FROM tasks WHERE completed_at IS NULL`,
+/** Avancement des tâches de la journée ; mêmes règles que `listTodayTasks`. */
+export async function getDayProgress(db: Db, today: string): Promise<DayProgress> {
+  const row = await db.getFirstAsync<DayProgress>(
+    `SELECT COUNT(completed_at) AS done, COUNT(*) AS total FROM tasks
+     WHERE (completed_at IS NULL AND due_date <= ?)
+       OR (completed_at IS NOT NULL AND (due_date = ? OR completed_day = ?))`,
+    today,
     today,
     today,
   );
-  return row ?? { today: 0, upcoming: 0, undated: 0 };
+  return row ?? { done: 0, total: 0 };
+}
+
+export type TaskCounts = Record<TaskFilter, number>;
+
+export async function countTasks(db: Db, today: string): Promise<TaskCounts> {
+  const row = await db.getFirstAsync<TaskCounts>(
+    `SELECT COALESCE(SUM(completed_at IS NULL AND due_date <= ?), 0) AS today,
+       COALESCE(SUM(completed_at IS NULL AND due_date > ?), 0) AS upcoming,
+       COALESCE(SUM(completed_at IS NULL AND due_date IS NULL), 0) AS undated,
+       COUNT(completed_at) AS done FROM tasks`,
+    today,
+    today,
+  );
+  return row ?? { today: 0, upcoming: 0, undated: 0, done: 0 };
 }
 
 /** Tâches de la journée pour l'accueil : en retard, prévues aujourd'hui, et celles d'aujourd'hui déjà faites. */
@@ -229,7 +239,13 @@ export async function setTaskDone(db: Db, id: number, done: boolean, now: number
 }
 
 async function createNextTask(
-  db: Db, id: number, row: RepeatRow, repeat: Repeat, dueDate: DayKey, today: DayKey, now: number,
+  db: Db,
+  id: number,
+  row: RepeatRow,
+  repeat: Repeat,
+  dueDate: DayKey,
+  today: DayKey,
+  now: number,
 ): Promise<void> {
   // Une tâche faite en retard reprend après aujourd'hui, sans recréer les jours manqués.
   const after = dueDate > today ? dueDate : today;

@@ -1,6 +1,8 @@
 import { Geist_400Regular } from '@expo-google-fonts/geist/400Regular';
 import { Geist_500Medium } from '@expo-google-fonts/geist/500Medium';
 import { Geist_600SemiBold } from '@expo-google-fonts/geist/600SemiBold';
+import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
+import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/700Bold';
 import { useFonts } from 'expo-font';
 import * as Notifications from 'expo-notifications';
 import { DarkTheme, router, Stack, ThemeProvider, type ErrorBoundaryProps, type Href } from 'expo-router';
@@ -68,11 +70,12 @@ function Navigator() {
       screenOptions={{
         headerShadowVisible: false,
         headerTintColor: colors.text,
-        headerTitleStyle: { fontFamily: fonts.semibold, fontSize: 17 },
+        headerTitleStyle: { fontFamily: fonts.titleMedium, fontSize: 17 },
         headerStyle: { backgroundColor: colors.background },
         contentStyle: { backgroundColor: colors.background },
         animation: 'fade_from_bottom',
-      }}>
+      }}
+    >
       <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Accueil' }} />
       <Stack.Screen
         name="quick-add"
@@ -100,7 +103,14 @@ function Navigator() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({ Geist_400Regular, Geist_500Medium, Geist_600SemiBold, ...iconFont });
+  const [fontsLoaded, fontError] = useFonts({
+    Geist_400Regular,
+    Geist_500Medium,
+    Geist_600SemiBold,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+    ...iconFont,
+  });
   // Si une police manque, l'application s'ouvre quand même avec celle du téléphone.
   if (!fontsLoaded && !fontError) return null;
   return (

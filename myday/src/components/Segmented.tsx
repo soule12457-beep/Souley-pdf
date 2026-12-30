@@ -1,6 +1,6 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { colors, gutter, radius, spacing } from '@/theme';
+import { colors, spacing } from '@/theme';
 
 import { AppText } from './AppText';
 
@@ -23,7 +23,8 @@ export function Segmented<T extends string | number>({ options, value, onChange 
             accessibilityState={{ selected }}
             hitSlop={{ top: 4, bottom: 4 }}
             onPress={() => onChange(option.value)}
-            style={[styles.segment, selected && styles.segmentSelected]}>
+            style={[styles.segment, selected && styles.segmentSelected]}
+          >
             <AppText variant="label" muted={!selected} numberOfLines={1}>
               {option.label}
             </AppText>
@@ -40,14 +41,10 @@ interface FilterTabsProps<T extends string> {
   onChange: (value: T) => void;
 }
 
-/** Filtres d'une liste sur une seule ligne, avec le nombre d'éléments. */
+/** Filtres d'une liste : le nombre d'éléments et le nom, tous visibles sans faire défiler. */
 export function FilterTabs<T extends string>({ options, value, onChange }: FilterTabsProps<T>) {
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.filters}
-      contentContainerStyle={styles.filtersContent}>
+    <View style={styles.filters}>
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -57,35 +54,56 @@ export function FilterTabs<T extends string>({ options, value, onChange }: Filte
             accessibilityState={{ selected }}
             accessibilityLabel={option.label}
             onPress={() => onChange(option.value)}
-            style={[styles.filter, selected && styles.filterSelected]}>
-            <AppText variant="label" style={{ color: selected ? colors.text : colors.textFaint }}>
+            style={({ pressed }) => [styles.filter, selected && styles.filterSelected, pressed && styles.filterPressed]}
+          >
+            <AppText
+              variant="heading"
+              tabular
+              maxFontSizeMultiplier={1.2}
+              style={{ color: selected ? colors.accent : colors.textMuted }}
+            >
+              {option.count ?? ' '}
+            </AppText>
+            <AppText
+              variant="caption"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              maxFontSizeMultiplier={1.1}
+              style={[styles.filterLabel, { color: selected ? colors.text : colors.textMuted }]}
+            >
               {option.label}
             </AppText>
-            {!!option.count && (
-              <AppText variant="caption" tabular style={{ color: selected ? colors.accent : colors.textFaint }}>
-                {option.count}
-              </AppText>
-            )}
           </Pressable>
         );
       })}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  segmented: { flexDirection: 'row', padding: 3, borderRadius: radius.md, backgroundColor: colors.card },
+  segmented: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.outline,
+  },
   segment: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
   segmentSelected: { backgroundColor: colors.pressed },
-  filters: { flexGrow: 0, flexShrink: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  filtersContent: { paddingHorizontal: gutter, gap: 18 },
+  filters: { flexDirection: 'row', gap: spacing.sm - 2, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   filter: {
-    minHeight: 46,
-    flexDirection: 'row',
+    flex: 1,
+    minHeight: 58,
     alignItems: 'center',
-    gap: spacing.xs + 2,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    backgroundColor: colors.card,
   },
-  filterSelected: { borderBottomColor: colors.accent },
+  filterSelected: { borderColor: colors.accentFill, backgroundColor: colors.accentSoft },
+  filterPressed: { opacity: 0.75 },
+  filterLabel: { fontSize: 12 },
 });

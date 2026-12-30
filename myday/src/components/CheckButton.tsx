@@ -34,7 +34,7 @@ export function CheckButton({
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
+      aria-checked={checked}
       accessibilityLabel={label}
       onPress={() => {
         // Certains téléphones n'ont pas de vibreur : l'action continue sans retour tactile.

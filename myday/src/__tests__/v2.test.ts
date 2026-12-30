@@ -3,7 +3,12 @@ import { createTestDb } from '@/database/testDb';
 import type { Db } from '@/database/types';
 import { layoutDay } from '@/features/agenda/layout';
 import {
-  detachOccurrence, getNextEvent, listDayMarks, listEventsBetween, saveEvent, type EventInput,
+  detachOccurrence,
+  getNextEvent,
+  listDayMarks,
+  listEventsBetween,
+  saveEvent,
+  type EventInput,
 } from '@/features/agenda/repository';
 import { beginTimer, finishTimer, getFocusResult } from '@/features/focus/repository';
 import { startTimer } from '@/features/focus/timer';
@@ -13,7 +18,14 @@ import { search } from '@/features/search/repository';
 import { getHabitRates } from '@/features/stats/repository';
 import { parseQuickTask } from '@/features/tasks/quickParse';
 import {
-  countOpenTasks, getTask, listSubtasks, listTasks, moveTasks, saveTask, saveTaskWithSubtasks, setTaskDone,
+  countTasks,
+  getTask,
+  listSubtasks,
+  listTasks,
+  moveTasks,
+  saveTask,
+  saveTaskWithSubtasks,
+  setTaskDone,
   type TaskInput,
 } from '@/features/tasks/repository';
 import { createBackup, parseBackup, restoreBackup } from '@/services/backup';
@@ -23,12 +35,28 @@ import { occurrenceFrom, occurrencesBetween } from '@/utils/recurrence';
 const TODAY = '2026-12-29'; // un mardi
 const NOW = new Date(2026, 11, 29, 9, 0).getTime();
 const task = (input: Partial<TaskInput>): TaskInput => ({
-  title: 'Tâche', notes: '', priority: 0, due_date: null, due_time: null,
-  reminder_minutes: null, project_id: null, repeat: null, ...input,
+  title: 'Tâche',
+  notes: '',
+  priority: 0,
+  due_date: null,
+  due_time: null,
+  reminder_minutes: null,
+  project_id: null,
+  repeat: null,
+  ...input,
 });
 const event = (input: Partial<EventInput>): EventInput => ({
-  title: 'Événement', notes: '', location: '', color: '#9887EF', day: TODAY, start_time: null, end_time: null,
-  reminder_minutes: null, repeat: null, repeat_until: null, ...input,
+  title: 'Événement',
+  notes: '',
+  location: '',
+  color: '#9887EF',
+  day: TODAY,
+  start_time: null,
+  end_time: null,
+  reminder_minutes: null,
+  repeat: null,
+  repeat_until: null,
+  ...input,
 });
 const habit = { name: 'Lire', icon: 'book', color: '#9887EF', weekdays: '1111111', reminder_time: null };
 
@@ -58,20 +86,33 @@ test('la mise à jour depuis la version 1 garde toutes les données', async () =
 describe('répétitions', () => {
   test('calcule les occurrences, y compris en fin de mois', () => {
     expect(occurrencesBetween('2026-01-31', 'monthly', '2026-02-01', '2026-04-30')).toEqual([
-      '2026-02-28', '2026-03-31', '2026-04-30',
+      '2026-02-28',
+      '2026-03-31',
+      '2026-04-30',
     ]);
     expect(occurrenceFrom('2024-02-29', 'yearly', '2026-01-01')).toBe('2026-02-28');
     expect(occurrenceFrom('2024-02-29', 'yearly', '2026-03-01')).toBe('2027-02-28');
     expect(occurrenceFrom('2026-12-25', 'weekdays', '2026-12-26')).toBe('2026-12-28');
-    expect(occurrencesBetween('2026-12-01', 'weekly', '2026-12-10', TODAY)).toEqual(['2026-12-15', '2026-12-22', TODAY]);
+    expect(occurrencesBetween('2026-12-01', 'weekly', '2026-12-10', TODAY)).toEqual([
+      '2026-12-15',
+      '2026-12-22',
+      TODAY,
+    ]);
     expect(occurrencesBetween('2027-01-05', 'daily', '2026-12-01', '2026-12-31')).toEqual([]);
     // Semaine du changement d'heure.
-    expect(occurrencesBetween('2026-03-26', 'weekly', '2026-03-27', '2026-04-10')).toEqual(['2026-04-02', '2026-04-09']);
+    expect(occurrencesBetween('2026-03-26', 'weekly', '2026-03-27', '2026-04-10')).toEqual([
+      '2026-04-02',
+      '2026-04-09',
+    ]);
   });
 
   test('cocher une tâche répétée crée la suivante, décocher la retire', async () => {
     await saveTaskWithSubtasks(
-      db, null, task({ title: 'Loyer', due_date: '2026-10-31', repeat: 'monthly' }), [{ title: 'Virement', done: true }], NOW,
+      db,
+      null,
+      task({ title: 'Loyer', due_date: '2026-10-31', repeat: 'monthly' }),
+      [{ title: 'Virement', done: true }],
+      NOW,
     );
     await setTaskDone(db, 1, true, NOW);
     const [next] = await listTasks(db, 'upcoming', TODAY);
@@ -90,7 +131,14 @@ describe('répétitions', () => {
   });
 
   test('événements répétés : occurrences, fin, exception et prochain', async () => {
-    const weekly = event({ title: 'Sport', day: '2026-12-15', start_time: '18:00', repeat: 'weekly', repeat_until: '2027-01-12', reminder_minutes: 1440 });
+    const weekly = event({
+      title: 'Sport',
+      day: '2026-12-15',
+      start_time: '18:00',
+      repeat: 'weekly',
+      repeat_until: '2027-01-12',
+      reminder_minutes: 1440,
+    });
     await saveEvent(db, null, weekly, NOW);
     const days = async () => (await listEventsBetween(db, TODAY, '2027-02-01')).map((row) => `${row.title} ${row.day}`);
     expect(await days()).toEqual([`Sport ${TODAY}`, 'Sport 2027-01-05', 'Sport 2027-01-12']);
@@ -100,17 +148,28 @@ describe('répétitions', () => {
     expect(await listDayMarks(db, TODAY, '2027-01-31')).toHaveLength(3);
     const plan = await planReminders(db, NOW);
     expect(plan.map((item) => [item.id, item.body])).toEqual([
-      ['myday-event-2', 'Événement demain à 18:00'], ['myday-event-1-2027-01-12', 'Événement demain à 18:00'],
+      ['myday-event-2', 'Événement demain à 18:00'],
+      ['myday-event-1-2027-01-12', 'Événement demain à 18:00'],
     ]);
   });
 });
 
 test('sous-tâches : enregistrées, comptées et remplacées', async () => {
-  await saveTaskWithSubtasks(db, null, task({}), [{ title: 'a', done: true }, { title: ' ', done: false }, { title: 'b', done: false }], NOW);
+  await saveTaskWithSubtasks(
+    db,
+    null,
+    task({}),
+    [
+      { title: 'a', done: true },
+      { title: ' ', done: false },
+      { title: 'b', done: false },
+    ],
+    NOW,
+  );
   expect(await getTask(db, 1)).toMatchObject({ subtasks_total: 2, subtasks_done: 1 });
   await saveTaskWithSubtasks(db, 1, task({}), [{ title: 'b', done: true }], NOW);
   expect(await listSubtasks(db, 1)).toMatchObject([{ title: 'b', done: true }]);
-  expect(await countOpenTasks(db, TODAY)).toEqual({ today: 0, upcoming: 0, undated: 1 });
+  expect(await countTasks(db, TODAY)).toEqual({ today: 0, upcoming: 0, undated: 1, done: 0 });
 });
 
 describe('saisie rapide', () => {
@@ -138,12 +197,17 @@ test('agenda : les événements qui se chevauchent sont côte à côte', () => {
   const at = (start_time: string, end_time: string | null) => ({ start_time, end_time });
   const slots = layoutDay([at('09:00', '11:00'), at('10:00', '12:00'), at('11:00', '11:10'), at('14:00', null)]);
   expect(slots.map(({ start, end, column, columns }) => [start, end, column, columns])).toEqual([
-    [540, 660, 0, 2], [600, 720, 1, 2], [660, 690, 0, 2], [840, 900, 0, 1],
+    [540, 660, 0, 2],
+    [600, 720, 1, 2],
+    [660, 690, 0, 2],
+    [840, 900, 0, 1],
   ]);
 });
 
 test('habitudes : meilleure série et taux de réussite', async () => {
-  expect(computeBestStreak('1111111', new Set(['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-28']), TODAY)).toBe(3);
+  expect(computeBestStreak('1111111', new Set(['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-28']), TODAY)).toBe(
+    3,
+  );
   expect(computeBestStreak('1000000', new Set(['2026-12-21', '2026-12-28']), TODAY)).toBe(2);
   expect(computeBestStreak('1111111', new Set(), TODAY)).toBe(0);
   await saveHabit(db, null, habit, '2026-12-28', NOW);
@@ -155,7 +219,10 @@ test('le rappel d’une habitude déjà faite ne sonne pas aujourd’hui', async
   await saveHabit(db, null, { ...habit, weekdays: '0100000', reminder_time: '18:00' }, TODAY, NOW);
   expect((await planReminders(db, NOW))[0]?.trigger).toMatchObject({ kind: 'weekly', weekday: 3 });
   await setHabitDone(db, 1, TODAY, true);
-  expect((await planReminders(db, NOW))[0]?.trigger).toEqual({ kind: 'date', at: new Date(2027, 0, 5, 18, 0).getTime() });
+  expect((await planReminders(db, NOW))[0]?.trigger).toEqual({
+    kind: 'date',
+    at: new Date(2027, 0, 5, 18, 0).getTime(),
+  });
 });
 
 test('la fin d’une session garde un résultat à afficher', async () => {
@@ -177,7 +244,13 @@ test('recherche sans tenir compte des accents ni des majuscules', async () => {
 
 describe('sauvegarde', () => {
   test('restaure exactement les mêmes données', async () => {
-    await saveTaskWithSubtasks(db, null, task({ title: "L'été", due_date: TODAY, repeat: 'daily' }), [{ title: 'a', done: true }], NOW);
+    await saveTaskWithSubtasks(
+      db,
+      null,
+      task({ title: "L'été", due_date: TODAY, repeat: 'daily' }),
+      [{ title: 'a', done: true }],
+      NOW,
+    );
     await setTaskDone(db, 1, true, NOW);
     await saveEvent(db, null, event({ repeat: 'weekly' }), NOW);
     await saveHabit(db, null, habit, TODAY, NOW);

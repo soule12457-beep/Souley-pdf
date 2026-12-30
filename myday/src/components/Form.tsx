@@ -92,7 +92,7 @@ export function ColorField({ value, onChange }: { value: string; onChange: (colo
             <Pressable
               key={color.value}
               accessibilityRole="radio"
-              accessibilityState={{ checked: selected }}
+              aria-checked={selected}
               accessibilityLabel={color.label}
               onPress={() => onChange(color.value)}
               style={[styles.swatch, { borderColor: selected ? color.value : 'transparent' }]}>
