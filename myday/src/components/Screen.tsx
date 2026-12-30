@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    minHeight: 64,
+    minHeight: 76,
     paddingLeft: gutter,
     paddingRight: spacing.sm,
     paddingTop: spacing.lg,

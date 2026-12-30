@@ -64,7 +64,8 @@ function TaskForm({ id, isOpen, initial, initialSubtasks, projects }: TaskFormPr
   const router = useRouter();
   const [form, setForm] = useState(initial);
   const [subtasks, setSubtasks] = useState(initialSubtasks);
-  const [dirty, setDirty] = useState(false);
+  // Un brouillon venu de l'ajout rapide n'est pas encore enregistré : le quitter demande confirmation.
+  const [dirty, setDirty] = useState(id === null && initial.title.trim() !== '');
   const { busy, submit } = useFormActions(dirty);
   const timer = useQuery(getStoredTimer);
   const update = (changes: Partial<TaskInput>) => {

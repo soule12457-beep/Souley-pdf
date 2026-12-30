@@ -26,7 +26,8 @@ function encourage(done: number, total: number): string {
   if (total === 0) return 'Ajoute une tâche pour commencer';
   if (done === 0) return 'Prêt à commencer ?';
   if (done === total) return 'Journée accomplie, bravo !';
-  return done / total >= 0.5 ? 'Plus de la moitié est faite' : 'Belle avancée, continue';
+  if (done * 2 === total) return 'La moitié est faite';
+  return done * 2 > total ? 'Plus de la moitié est faite' : 'Belle avancée, continue';
 }
 
 /** Avancement de la journée : tâches et habitudes réunies, puis le détail par module. */

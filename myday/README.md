@@ -50,5 +50,5 @@ sans toucher aux précédentes : les données déjà enregistrées sont ainsi co
 ## Apparence
 
 Les écrans n'utilisent que les couleurs, polices et espacements de `src/theme/index.ts`.
-La police est Geist ; les icônes viennent de Lucide, réduites à celles utilisées
+Les polices sont Plus Jakarta Sans (titres) et Geist (textes) ; les icônes viennent de Lucide, réduites à celles utilisées
 (`assets/fonts/lucide.ttf` et `src/components/iconGlyphs.ts`).
