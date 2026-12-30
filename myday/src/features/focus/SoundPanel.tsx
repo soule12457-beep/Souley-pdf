@@ -128,8 +128,15 @@ export function SoundPanel({ timer }: { timer: FocusTimer | null }) {
   );
 }
 
+interface NowPlayingProps {
+  timer: FocusTimer;
+  /** Les barres du son se figent. */
+  calm: boolean;
+  onOpen: () => void;
+}
+
 /** Ambiance en cours pendant une session : son nom, et lecture ou arrêt en un geste. */
-export function NowPlaying({ timer, onOpen }: { timer: FocusTimer; onOpen: () => void }) {
+export function NowPlaying({ timer, calm, onOpen }: NowPlayingProps) {
   const { settings, playing, toggle } = useSound(timer);
   const current = settings.enabled ? ambienceOf(settings.ambience) : null;
   const waiting = timer.runningSince === null;
@@ -141,7 +148,7 @@ export function NowPlaying({ timer, onOpen }: { timer: FocusTimer; onOpen: () =>
         onPress={onOpen}
         style={({ pressed }) => [styles.pillMain, pressed && styles.pressed]}
       >
-        {playing ? <Bars /> : <Icon name={current?.icon ?? 'volume-x'} size={18} color={colors.textMuted} />}
+        {playing ? <Bars calm={calm} /> : <Icon name={current?.icon ?? 'volume-x'} size={18} color={colors.textMuted} />}
         <AppText variant="label" muted={!playing} numberOfLines={1} style={styles.pillText}>
           {current?.label ?? (settings.enabled ? 'Ambiance sonore' : 'Sons coupés')}
         </AppText>
@@ -162,22 +169,26 @@ export function NowPlaying({ timer, onOpen }: { timer: FocusTimer; onOpen: () =>
 }
 
 /** Trois barres qui bougent tant que le son s'entend. */
-function Bars() {
+function Bars({ calm }: { calm: boolean }) {
   return (
     <View style={styles.bars}>
-      <Bar duration={520} />
-      <Bar duration={390} />
-      <Bar duration={640} />
+      <Bar duration={520} rest={0.55} calm={calm} />
+      <Bar duration={390} rest={1} calm={calm} />
+      <Bar duration={640} rest={0.75} calm={calm} />
     </View>
   );
 }
 
-function Bar({ duration }: { duration: number }) {
+function Bar({ duration, rest, calm }: { duration: number; rest: number; calm: boolean }) {
   const still = useReducedMotion();
   const level = useSharedValue(0.35);
   useEffect(() => {
-    if (!still) level.set(withRepeat(withTiming(1, { duration, easing: Easing.inOut(Easing.quad) }), -1, true));
-  }, [duration, level, still]);
+    level.set(
+      still || calm
+        ? withTiming(rest, { duration: 400 })
+        : withRepeat(withTiming(1, { duration, easing: Easing.inOut(Easing.quad) }), -1, true),
+    );
+  }, [duration, rest, calm, level, still]);
   const animated = useAnimatedStyle(() => ({ transform: [{ scaleY: level.get() }] }));
   return <Animated.View style={[styles.bar, animated]} />;
 }

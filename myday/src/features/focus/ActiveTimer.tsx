@@ -21,6 +21,9 @@ import { getSoundSettings } from './sound';
 import { NowPlaying, SoundPanel } from './SoundPanel';
 import { elapsedMs, endsAt, MIN_SESSION_MS, pauseTimer, resumeTimer, type FocusTimer } from './timer';
 
+/** Durée des animations d'ambiance au début d'une session et à chaque reprise. */
+const LIVELY_MS = 15_000;
+
 export function ActiveTimer({ timer, ringSize }: { timer: FocusTimer; ringSize: number }) {
   useKeepAwake();
   const mutate = useMutation();
@@ -32,8 +35,24 @@ export function ActiveTimer({ timer, ringSize }: { timer: FocusTimer; ringSize: 
 
   useEffect(() => {
     if (paused) return;
-    const interval = setInterval(() => setNow(Date.now()), 250);
+    // On vérifie souvent, mais on ne redessine qu'une fois par seconde affichée.
+    const second = (instant: number) => Math.floor(elapsedMs(timer, instant) / 1000);
+    const interval = setInterval(
+      () => setNow((shown) => (second(shown) === second(Date.now()) ? shown : Date.now())),
+      250,
+    );
     return () => clearInterval(interval);
+  }, [paused, timer]);
+
+  // Après quelques instants, l'écran s'apaise : moins de distraction, et la batterie dure.
+  const [calm, setCalm] = useState(false);
+  useEffect(() => {
+    if (paused) return;
+    const timeout = setTimeout(() => setCalm(true), LIVELY_MS);
+    return () => {
+      clearTimeout(timeout);
+      setCalm(false);
+    };
   }, [paused]);
 
   const elapsed = elapsedMs(timer, now);
@@ -60,7 +79,7 @@ export function ActiveTimer({ timer, ringSize }: { timer: FocusTimer; ringSize: 
       <FocusDial
         size={ringSize}
         tone={paused ? 'paused' : timer.phase}
-        alive={!paused}
+        alive={!paused && !calm}
         progress={timer.plannedMs === null ? 0 : elapsed / timer.plannedMs}
       >
         <AppText variant="label" style={styles.phase}>
@@ -102,7 +121,7 @@ export function ActiveTimer({ timer, ringSize }: { timer: FocusTimer; ringSize: 
         </Pressable>
         <RoundAction icon="headphones" label="Ambiance" disabled={!isFocus} onPress={() => setSound(true)} />
       </View>
-      {isFocus && <NowPlaying timer={timer} onOpen={() => setSound(true)} />}
+      {isFocus && <NowPlaying calm={calm} timer={timer} onOpen={() => setSound(true)} />}
 
       {task && task.subtasks_total > 0 && (
         <Card style={styles.subtasks}>

@@ -169,7 +169,9 @@ export async function playChime(kind: keyof typeof CHIMES): Promise<void> {
     chime.volume = CHIME_VOLUME;
     // Libéré dès la fin : Android le compterait sinon comme un second lecteur, en concurrence avec l'ambiance.
     chime.addListener('playbackStatusUpdate', (status) => {
-      if (status.didJustFinish || status.error) chime.remove();
+      if (!status.didJustFinish && !status.error) return;
+      chime.remove();
+      chime.release();
     });
     chime.play();
   } catch (error) {
