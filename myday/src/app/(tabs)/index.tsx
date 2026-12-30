@@ -21,7 +21,7 @@ import { HabitBubble } from '@/features/habits/HabitCard';
 import { listHabits } from '@/features/habits/repository';
 import { listProjects } from '@/features/projects/repository';
 import { getStats } from '@/features/stats/repository';
-import { listTodayTasks, moveTasks } from '@/features/tasks/repository';
+import { listTodayTasks, moveTasks, taskProgress } from '@/features/tasks/repository';
 import { TaskRow } from '@/features/tasks/TaskRow';
 import { useMutation, useQuery } from '@/hooks/useData';
 import { useMinute, useToday } from '@/hooks/useToday';
@@ -121,6 +121,11 @@ export default function HomeScreen() {
         <DaySummary
           done={tasksDone + habitsDone}
           total={tasks.length + dayHabits.length}
+          progress={tasks.reduce((sum, task) => sum + taskProgress(task), 0) + habitsDone}
+          subtasks={{
+            done: tasks.reduce((sum, task) => sum + task.subtasks_done, 0),
+            total: tasks.reduce((sum, task) => sum + task.subtasks_total, 0),
+          }}
           metrics={[
             {
               icon: 'circle-check',

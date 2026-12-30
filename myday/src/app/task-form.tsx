@@ -9,11 +9,12 @@ import { beginTimer, getStoredTimer } from '@/features/focus/repository';
 import { startTimer } from '@/features/focus/timer';
 import { listProjects, type Project } from '@/features/projects/repository';
 import {
-  deleteTask, getTask, listSubtasks, saveTaskWithSubtasks, type SubtaskInput, type TaskInput,
+  deleteTask, getTask, listSubtasks, saveTaskWithSubtasks, setSubtaskDone, withDraft, type SubtaskInput,
+  type TaskInput,
 } from '@/features/tasks/repository';
 import { SubtaskEditor } from '@/features/tasks/SubtaskEditor';
 import { TaskFields } from '@/features/tasks/TaskFields';
-import { useQuery } from '@/hooks/useData';
+import { useMutation, useQuery } from '@/hooks/useData';
 import { useFormActions } from '@/hooks/useFormActions';
 
 const FOCUS_MINUTES = 25;
@@ -64,16 +65,36 @@ function TaskForm({ id, isOpen, initial, initialSubtasks, projects }: TaskFormPr
   const router = useRouter();
   const [form, setForm] = useState(initial);
   const [subtasks, setSubtasks] = useState(initialSubtasks);
+  const [subtaskDraft, setSubtaskDraft] = useState('');
   // Un brouillon venu de l'ajout rapide n'est pas encore enregistré : le quitter demande confirmation.
   const [dirty, setDirty] = useState(id === null && initial.title.trim() !== '');
   const { busy, submit } = useFormActions(dirty);
+  const mutate = useMutation();
   const timer = useQuery(getStoredTimer);
   const update = (changes: Partial<TaskInput>) => {
     setDirty(true);
     setForm((current) => ({ ...current, ...changes }));
   };
-  const save = (close?: () => void) =>
-    submit((db) => saveTaskWithSubtasks(db, id, form, subtasks, Date.now()), close);
+  const changeSubtasks = (next: SubtaskInput[]) => {
+    setDirty(true);
+    setSubtasks(next);
+  };
+  const toggleSubtask = (index: number) => {
+    const subtask = subtasks[index]!;
+    const next = subtasks.map((item, i) => (i === index ? { ...item, done: !item.done } : item));
+    const { id: subtaskId } = subtask;
+    if (subtaskId === undefined) {
+      changeSubtasks(next);
+      return;
+    }
+    // Déjà enregistrée : la coche l'est aussi tout de suite, sans attendre « Enregistrer ».
+    setSubtasks(next);
+    void mutate((db) => setSubtaskDone(db, subtaskId, !subtask.done)).then((saved) => {
+      if (!saved) setSubtasks(subtasks);
+    });
+  };
+  const allSubtasks = withDraft(subtasks, subtaskDraft);
+  const save = () => submit((db) => saveTaskWithSubtasks(db, id, form, allSubtasks, Date.now()));
 
   return (
     <FormScreen
@@ -99,19 +120,22 @@ function TaskForm({ id, isOpen, initial, initialSubtasks, projects }: TaskFormPr
         onChangeText={(title) => update({ title })}
       />
       <NotesField
-        label="Notes"
-        placeholder="Ajouter des notes"
+        label="Description"
+        placeholder="Ajouter une description (facultatif)"
         value={form.notes}
         onChangeText={(notes) => update({ notes })}
       />
-      <TaskFields form={form} projects={projects} onChange={update} />
       <SubtaskEditor
         value={subtasks}
-        onChange={(next) => {
-          setDirty(true);
-          setSubtasks(next);
+        onChange={changeSubtasks}
+        onToggle={toggleSubtask}
+        draft={subtaskDraft}
+        onDraftChange={(text) => {
+          if (text !== '') setDirty(true);
+          setSubtaskDraft(text);
         }}
       />
+      <TaskFields form={form} projects={projects} onChange={update} />
       {id !== null && isOpen && timer === null && (
         <Button
           variant="ghost"
@@ -121,7 +145,7 @@ function TaskForm({ id, isOpen, initial, initialSubtasks, projects }: TaskFormPr
           onPress={() =>
             void submit(
               async (db) => {
-                await saveTaskWithSubtasks(db, id, form, subtasks, Date.now());
+                await saveTaskWithSubtasks(db, id, form, allSubtasks, Date.now());
                 await beginTimer(db, startTimer('focus', FOCUS_MINUTES * 60_000, id, Date.now()));
               },
               () => router.dismissTo('/focus'),

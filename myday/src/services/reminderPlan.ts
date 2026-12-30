@@ -1,6 +1,7 @@
 import type { Db } from '@/database/types';
 import { listEventsBetween } from '@/features/agenda/repository';
 import { getStoredTimer } from '@/features/focus/repository';
+import { getSoundSettings } from '@/features/focus/sound';
 import { endsAt } from '@/features/focus/timer';
 import { addDays, fromDayKey, toDayKey, weekdayIndex } from '@/utils/dates';
 
@@ -9,6 +10,8 @@ export interface PlannedReminder {
   title: string;
   body: string;
   url: string;
+  /** Canal Android, qui décide du son. Par défaut, celui des rappels. */
+  channel?: 'focus' | 'focus-discret';
   trigger: { kind: 'date'; at: number } | { kind: 'weekly'; weekday: number; hour: number; minute: number };
 }
 
@@ -106,6 +109,7 @@ export async function planReminders(db: Db, now: number): Promise<PlannedReminde
 
   const timer = await getStoredTimer(db);
   const end = timer ? endsAt(timer) : null;
+  const sound = await getSoundSettings(db);
   const focus: PlannedReminder[] =
     timer && end !== null && end > now
       ? [
@@ -114,6 +118,7 @@ export async function planReminders(db: Db, now: number): Promise<PlannedReminde
             title: timer.phase === 'focus' ? 'Session Focus terminée' : 'Pause terminée',
             body: timer.phase === 'focus' ? 'Bravo ! Prends une pause.' : 'Prêt pour une nouvelle session ?',
             url: '/focus',
+            channel: sound.enabled && sound.chimes ? 'focus' : 'focus-discret',
             trigger: { kind: 'date', at: end },
           },
         ]

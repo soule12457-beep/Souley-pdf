@@ -8,14 +8,14 @@ import { placeOf } from '@/components/Card';
 import { Chip } from '@/components/Chip';
 import { EmptyState } from '@/components/EmptyState';
 import { FAB_SPACE } from '@/components/Fab';
-import { ProgressBar } from '@/components/Progress';
+import { ProgressBar, toPercent } from '@/components/Progress';
 import { SectionTitle, TabFrame } from '@/components/Screen';
 import { FilterTabs, Segmented } from '@/components/Segmented';
 import { ProjectList } from '@/features/projects/ProjectList';
 import { listProjects } from '@/features/projects/repository';
 import { applyCriteria, isFiltering, NO_CRITERIA } from '@/features/tasks/filters';
 import { FilterSheet } from '@/features/tasks/FilterSheet';
-import { countTasks, getDayProgress, listTasks, type Task, type TaskFilter } from '@/features/tasks/repository';
+import { countTasks, getDayProgress, listTasks, type DayProgress, type Task, type TaskFilter } from '@/features/tasks/repository';
 import { TaskRow } from '@/features/tasks/TaskRow';
 import { useQuery } from '@/hooks/useData';
 import { useToday } from '@/hooks/useToday';
@@ -163,7 +163,7 @@ export default function TasksScreen() {
               contentContainerStyle={styles.list}
               ListHeaderComponent={
                 showProgress && filter === 'today' ? (
-                  <DayProgressLine done={progress.done} total={progress.total} />
+                  <DayProgressLine {...progress} />
                 ) : undefined
               }
               ListEmptyComponent={
@@ -217,8 +217,8 @@ export default function TasksScreen() {
   );
 }
 
-function DayProgressLine({ done, total }: { done: number; total: number }) {
-  const percent = Math.round((done / total) * 100);
+function DayProgressLine({ done, total, progress }: DayProgress) {
+  const percent = toPercent(progress, total);
   return (
     <View style={styles.progress} accessible accessibilityLabel={`${done} sur ${total} terminées, ${percent} %`}>
       <View style={styles.progressText}>
@@ -229,7 +229,7 @@ function DayProgressLine({ done, total }: { done: number; total: number }) {
           {percent} %
         </AppText>
       </View>
-      <ProgressBar progress={done / total} height={6} />
+      <ProgressBar progress={progress / total} height={6} />
     </View>
   );
 }

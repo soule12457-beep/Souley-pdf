@@ -31,6 +31,10 @@ export interface Subtask {
 /** Sous-tâche en cours d'édition : `id` absent tant qu'elle n'est pas enregistrée. */
 export type SubtaskInput = Omit<Subtask, 'id'> & { id?: number };
 
+/** Ajoute le texte saisi à la liste, s'il y en a un. */
+export const withDraft = (subtasks: SubtaskInput[], draft: string): SubtaskInput[] =>
+  draft.trim() === '' ? subtasks : [...subtasks, { title: draft.trim(), done: false }];
+
 export type TaskInput = Pick<
   Task,
   'title' | 'notes' | 'priority' | 'due_date' | 'due_time' | 'reminder_minutes' | 'project_id' | 'repeat'
@@ -63,19 +67,31 @@ export function listTasks(db: Db, filter: TaskFilter, today: string): Promise<Ta
 export interface DayProgress {
   done: number;
   total: number;
+  /** Avancement réel, sous-tâches comprises, de 0 à `total`. */
+  progress: number;
 }
+
+/**
+ * Part accomplie d'une tâche, de 0 à 1. Les sous-tâches cochées comptent, mais il reste toujours
+ * une part tant que la tâche elle-même n'est pas terminée. Même règle que dans `getDayProgress`.
+ */
+export const taskProgress = (task: Pick<Task, 'completed_at' | 'subtasks_done' | 'subtasks_total'>) =>
+  task.completed_at !== null ? 1 : task.subtasks_done / (task.subtasks_total + 1);
 
 /** Avancement des tâches de la journée ; mêmes règles que `listTodayTasks`. */
 export async function getDayProgress(db: Db, today: string): Promise<DayProgress> {
   const row = await db.getFirstAsync<DayProgress>(
-    `SELECT COUNT(completed_at) AS done, COUNT(*) AS total FROM tasks
+    `SELECT COUNT(completed_at) AS done, COUNT(*) AS total,
+       COALESCE(SUM(CASE WHEN completed_at IS NOT NULL THEN 1.0 ELSE
+         (SELECT TOTAL(s.done) / (COUNT(*) + 1) FROM subtasks s WHERE s.task_id = tasks.id) END), 0) AS progress
+     FROM tasks
      WHERE (completed_at IS NULL AND due_date <= ?)
        OR (completed_at IS NOT NULL AND (due_date = ? OR completed_day = ?))`,
     today,
     today,
     today,
   );
-  return row ?? { done: 0, total: 0 };
+  return row ?? { done: 0, total: 0, progress: 0 };
 }
 
 export type TaskCounts = Record<TaskFilter, number>;
@@ -174,7 +190,7 @@ export async function saveTask(db: Db, id: number | null, input: TaskInput, now:
   return id;
 }
 
-/** Enregistre la tâche et remplace la liste de ses sous-tâches. */
+/** Enregistre la tâche et ses sous-tâches : modifiées, ajoutées, retirées ou déplacées. */
 export async function saveTaskWithSubtasks(
   db: Db,
   id: number | null,
@@ -184,18 +200,35 @@ export async function saveTaskWithSubtasks(
 ): Promise<void> {
   await db.withTransactionAsync(async () => {
     const taskId = await saveTask(db, id, input, now);
-    await db.runAsync('DELETE FROM subtasks WHERE task_id = ?', taskId);
     const kept = subtasks.filter((subtask) => subtask.title.trim() !== '');
-    for (const [position, subtask] of kept.entries()) {
-      await db.runAsync(
-        'INSERT INTO subtasks (task_id, title, done, position) VALUES (?, ?, ?, ?)',
-        taskId,
-        subtask.title.trim(),
-        subtask.done ? 1 : 0,
-        position,
-      );
+    const removed = new Set((await listSubtasks(db, taskId)).map((subtask) => subtask.id));
+    for (const [position, { id: subtaskId, title, done }] of kept.entries()) {
+      // Une sous-tâche garde son identité tant qu'elle n'est pas retirée.
+      if (subtaskId !== undefined && removed.delete(subtaskId)) {
+        await db.runAsync(
+          'UPDATE subtasks SET title = ?, done = ?, position = ? WHERE id = ?',
+          title.trim(),
+          done ? 1 : 0,
+          position,
+          subtaskId,
+        );
+      } else {
+        await db.runAsync(
+          'INSERT INTO subtasks (task_id, title, done, position) VALUES (?, ?, ?, ?)',
+          taskId,
+          title.trim(),
+          done ? 1 : 0,
+          position,
+        );
+      }
     }
+    for (const subtaskId of removed) await db.runAsync('DELETE FROM subtasks WHERE id = ?', subtaskId);
   });
+}
+
+/** Coche ou décoche une sous-tâche. La tâche n'est jamais terminée à la place de l'utilisateur. */
+export async function setSubtaskDone(db: Db, id: number, done: boolean): Promise<void> {
+  await db.runAsync('UPDATE subtasks SET done = ? WHERE id = ?', done ? 1 : 0, id);
 }
 
 interface RepeatRow {

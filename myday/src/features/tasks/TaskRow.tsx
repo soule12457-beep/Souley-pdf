@@ -6,15 +6,18 @@ import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { AppText } from '@/components/AppText';
 import { CardRow, SINGLE_ROW, type RowPlace } from '@/components/Card';
+import { IconButton } from '@/components/Button';
 import { CheckButton } from '@/components/CheckButton';
 import { Icon, type IconName } from '@/components/Icon';
 import { confirmDelete, showToast } from '@/components/Overlays';
+import { ProgressBar } from '@/components/Progress';
 import { useMutation } from '@/hooks/useData';
 import { colors, durations, radius, spacing } from '@/theme';
 import { addDays, formatDayShort, type DayKey } from '@/utils/dates';
 import { REPEAT_LABELS } from '@/utils/recurrence';
 
 import { deleteTask, moveTasks, setTaskDone, type Priority, type Task } from './repository';
+import { SubtaskList } from './SubtaskList';
 
 export const PRIORITY_COLORS: Record<Priority, string> = {
   0: colors.borderStrong,
@@ -39,7 +42,10 @@ interface TaskRowProps {
   place?: RowPlace;
 }
 
-/** Une tâche. Glisser vers la gauche permet de la reporter à demain ou de la supprimer. */
+/**
+ * Une tâche. Glisser vers la gauche permet de la reporter à demain ou de la supprimer ;
+ * la flèche montre ses sous-tâches, à cocher sur place.
+ */
 export function TaskRow({
   task,
   today,
@@ -54,6 +60,9 @@ export function TaskRow({
   // La coche répond tout de suite ; dès que la base a répondu, `task` change et fait foi.
   const [pending, setPending] = useState<{ task: Task; done: boolean } | null>(null);
   const done = pending?.task === task ? pending.done : task.completed_at !== null;
+  const [expanded, setExpanded] = useState(false);
+  const hasSubtasks = task.subtasks_total > 0;
+  const allDone = task.subtasks_done === task.subtasks_total;
   const late = !done && task.due_date !== null && task.due_date < today;
 
   const toggle = async () => {
@@ -97,7 +106,7 @@ export function TaskRow({
   const due = [day, time].filter(Boolean).join(', ');
   const hasProject = showProject && task.project_name !== null;
   const flagged = task.priority > 0 && !done;
-  const hasDetails = due !== '' || hasProject || task.repeat !== null || task.subtasks_total > 0;
+  const hasDetails = due !== '' || hasProject || task.repeat !== null || hasSubtasks;
   const onlyFlag = flagged && !hasDetails;
   const hasMeta = flagged || hasDetails;
 
@@ -120,7 +129,7 @@ export function TaskRow({
             </View>
           )}
         >
-          <View style={styles.row}>
+          <View style={[styles.row, hasSubtasks && styles.rowWithArrow]}>
             {timeColumn && (
               <AppText variant="caption" muted tabular style={styles.time}>
                 {task.due_time ?? ''}
@@ -169,10 +178,10 @@ export function TaskRow({
                       )}
                     </View>
                   )}
-                  {task.subtasks_total > 0 && (
+                  {hasSubtasks && (
                     <View style={styles.metaItem}>
-                      <Icon name="list-todo" size={13} color={colors.textFaint} />
-                      <AppText variant="caption" muted tabular>
+                      <Icon name="list-todo" size={13} color={allDone ? colors.success : colors.textFaint} />
+                      <AppText variant="caption" muted tabular style={allDone && styles.allDone}>
                         {task.subtasks_done}/{task.subtasks_total}
                       </AppText>
                     </View>
@@ -187,9 +196,31 @@ export function TaskRow({
                   )}
                 </View>
               )}
+              {hasSubtasks && (
+                <View style={styles.progress}>
+                  <ProgressBar
+                    height={3}
+                    progress={task.subtasks_done / task.subtasks_total}
+                    color={allDone ? colors.success : colors.accent}
+                  />
+                </View>
+              )}
             </Pressable>
+            {hasSubtasks && (
+              <IconButton
+                icon={expanded ? 'chevron-up' : 'chevron-down'}
+                size={18}
+                label={`${expanded ? 'Masquer' : 'Afficher'} les sous-tâches de ${task.title}`}
+                onPress={() => setExpanded(!expanded)}
+              />
+            )}
           </View>
         </Swipeable>
+        {expanded && hasSubtasks && (
+          <View style={timeColumn ? styles.subtasksWithTime : styles.subtasks}>
+            <SubtaskList taskId={task.id} />
+          </View>
+        )}
       </CardRow>
     </Animated.View>
   );
@@ -221,6 +252,11 @@ function SwipeAction({ icon, label, danger, onPress }: SwipeActionProps) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', paddingLeft: 3, paddingRight: spacing.lg, backgroundColor: colors.card },
+  rowWithArrow: { alignItems: 'center', paddingRight: spacing.xs },
+  progress: { paddingTop: 6, paddingRight: spacing.xs },
+  subtasks: { paddingLeft: 39 },
+  subtasksWithTime: { paddingLeft: 90 },
+  allDone: { color: colors.success },
   time: { width: 40, marginLeft: 13, marginRight: -2, lineHeight: 48 },
   content: { flex: 1, minHeight: 52, justifyContent: 'center', gap: 2, paddingVertical: 11, marginLeft: 2 },
   pressed: { opacity: 0.6 },

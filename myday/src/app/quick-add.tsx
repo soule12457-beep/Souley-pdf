@@ -185,6 +185,7 @@ export default function QuickAddScreen() {
               selected={priority !== 0}
               onPress={() => setPanel('priority')}
             />
+            <Chip icon="list-todo" label="Description et sous-tâches" selected={false} onPress={openFullForm} />
             {projects.length > 0 && (
               <Chip
                 icon={project ? undefined : 'folder'}

@@ -18,7 +18,7 @@ import { Button } from '@/components/Button';
 import { iconFont } from '@/components/Icon';
 import { Overlays } from '@/components/Overlays';
 import { migrate } from '@/database/migrations';
-import { useFocusCompletion } from '@/features/focus/useFocusCompletion';
+import { useFocusEngine } from '@/features/focus/useFocusEngine';
 import { setupNotifications, syncReminders } from '@/services/notifications';
 import { colors, fonts, spacing } from '@/theme';
 
@@ -56,7 +56,7 @@ function useNotificationNavigation() {
 function Navigator() {
   const db = useSQLiteContext();
   useNotificationNavigation();
-  useFocusCompletion();
+  useFocusEngine();
 
   useEffect(() => {
     void SplashScreen.hideAsync();

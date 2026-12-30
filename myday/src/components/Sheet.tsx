@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, gutter, radius, spacing, touchTarget } from '@/theme';
@@ -27,7 +28,8 @@ export function Sheet({ visible, onClose, title, children }: SheetProps) {
       navigationBarTranslucent
       animationType="fade"
       onRequestClose={onClose}>
-      <View style={styles.root}>
+      {/* Une fenêtre Android à part : les gestes (curseurs) y ont besoin de leur propre racine. */}
+      <GestureHandlerRootView style={styles.root}>
         <Pressable accessibilityRole="button" accessibilityLabel="Fermer" onPress={onClose} style={styles.backdrop} />
         <Appear
           slide={360}
@@ -41,7 +43,7 @@ export function Sheet({ visible, onClose, title, children }: SheetProps) {
           )}
           {children}
         </Appear>
-      </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

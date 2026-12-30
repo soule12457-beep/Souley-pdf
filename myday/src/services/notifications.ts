@@ -7,6 +7,7 @@ import { planReminders, type PlannedReminder } from './reminderPlan';
 
 const CHANNEL_ID = 'rappels';
 const ID_PREFIX = 'myday-';
+const FOCUS_END_ID = 'myday-focus-end';
 
 // Les notifications locales n'existent pas dans l'aperçu web de développement.
 const isSupported = Platform.OS !== 'web';
@@ -14,21 +15,36 @@ const isSupported = Platform.OS !== 'web';
 export async function setupNotifications(): Promise<void> {
   if (!isSupported) return;
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
+    // Appelé seulement quand l'application est affichée : la fin de session a alors déjà son propre signal.
+    handleNotification: async ({ request }) => ({
       shouldShowBanner: true,
       shouldShowList: true,
-      shouldPlaySound: true,
+      shouldPlaySound: request.identifier !== FOCUS_END_ID,
       shouldSetBadge: false,
     }),
   });
   await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
     name: 'Rappels',
-    description: 'Tâches, événements, habitudes et fin des sessions Focus',
+    description: 'Tâches, événements et habitudes',
     // eslint-disable-next-line import/namespace -- export bien présent, mal résolu par la règle
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 250, 150, 250],
     lightColor: '#A78BFA',
   });
+  // Android fige le son d'un canal à sa création : il en faut un par choix de l'utilisateur.
+  for (const [id, name, sound] of [
+    ['focus', 'Fin de session Focus', 'focus_fin.wav'],
+    ['focus-discret', 'Fin de session Focus, sans son', null],
+  ] as const) {
+    await Notifications.setNotificationChannelAsync(id, {
+      name,
+      sound,
+      // eslint-disable-next-line import/namespace -- export bien présent, mal résolu par la règle
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 150, 250],
+      lightColor: '#A78BFA',
+    });
+  }
 }
 
 export type NotificationStatus = 'granted' | 'denied' | 'undetermined' | 'unsupported';
@@ -48,12 +64,13 @@ export async function requestNotificationPermission(): Promise<NotificationStatu
   return getNotificationStatus();
 }
 
-function toTrigger(trigger: PlannedReminder['trigger']): Notifications.NotificationTriggerInput {
+function toTrigger({ trigger, channel }: PlannedReminder): Notifications.NotificationTriggerInput {
+  const channelId = channel ?? CHANNEL_ID;
   if (trigger.kind === 'date') {
     return {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date: trigger.at,
-      channelId: CHANNEL_ID,
+      channelId,
     };
   }
   return {
@@ -61,7 +78,7 @@ function toTrigger(trigger: PlannedReminder['trigger']): Notifications.Notificat
     weekday: trigger.weekday,
     hour: trigger.hour,
     minute: trigger.minute,
-    channelId: CHANNEL_ID,
+    channelId,
   };
 }
 
@@ -86,10 +103,10 @@ async function applyPlan(db: Db): Promise<void> {
       content: {
         title: reminder.title,
         body: reminder.body,
-        sound: true,
+        sound: reminder.channel !== 'focus-discret',
         data: { url: reminder.url, signature: signatures.get(reminder.id) },
       },
-      trigger: toTrigger(reminder.trigger),
+      trigger: toTrigger(reminder),
     });
   }
 }

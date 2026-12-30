@@ -1,6 +1,6 @@
 import { getSetting, setSetting } from '@/database/settings';
 import type { Db } from '@/database/types';
-import { toDayKey } from '@/utils/dates';
+import { addDays, daysBetween, toDayKey, type DayKey } from '@/utils/dates';
 
 import { elapsedMs, endsAt, isFinished, MIN_SESSION_MS, type FocusPhase, type FocusTimer } from './timer';
 
@@ -98,6 +98,49 @@ export async function countSessions(db: Db, day: string): Promise<number> {
     day,
   );
   return row?.total ?? 0;
+}
+
+export interface FocusDay {
+  day: DayKey;
+  seconds: number;
+  sessions: number;
+}
+
+/** Temps et nombre de sessions de chaque jour, de `from` à `to` inclus, jours vides compris. */
+export async function getFocusDays(db: Db, from: DayKey, to: DayKey): Promise<FocusDay[]> {
+  const rows = await db.getAllAsync<FocusDay>(
+    `SELECT day, SUM(duration_seconds) AS seconds, COUNT(*) AS sessions FROM focus_sessions
+     WHERE day BETWEEN ? AND ? GROUP BY day`,
+    from,
+    to,
+  );
+  const byDay = new Map(rows.map((row) => [row.day, row]));
+  return Array.from({ length: daysBetween(from, to) + 1 }, (_, index) => {
+    const day = addDays(from, index);
+    return byDay.get(day) ?? { day, seconds: 0, sessions: 0 };
+  });
+}
+
+export interface FocusTotal {
+  seconds: number;
+  sessions: number;
+  /** Jours avec au moins une session. */
+  activeDays: number;
+}
+
+export const totalFocus = (days: FocusDay[]): FocusTotal =>
+  days.reduce(
+    (total, day) => ({
+      seconds: total.seconds + day.seconds,
+      sessions: total.sessions + day.sessions,
+      activeDays: total.activeDays + (day.sessions > 0 ? 1 : 0),
+    }),
+    { seconds: 0, sessions: 0, activeDays: 0 },
+  );
+
+/** Jour de la plus ancienne session, ou null s'il n'y en a aucune. */
+export async function getFirstFocusDay(db: Db): Promise<DayKey | null> {
+  return (await db.getFirstAsync<{ day: DayKey | null }>('SELECT MIN(day) AS day FROM focus_sessions'))?.day ?? null;
 }
 
 export function listRecentSessions(db: Db, limit: number): Promise<FocusSession[]> {

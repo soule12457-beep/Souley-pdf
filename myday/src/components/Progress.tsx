@@ -52,6 +52,12 @@ export function ProgressRing({
   );
 }
 
+/** Pourcentage arrondi, qui n'affiche 100 % que lorsque tout est vraiment fait. */
+export function toPercent(done: number, total: number): number {
+  if (total === 0) return 0;
+  return done >= total ? 100 : Math.min(99, Math.round((done / total) * 100));
+}
+
 interface ProgressBarProps {
   progress: number;
   color?: string;

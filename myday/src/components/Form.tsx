@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -57,7 +57,11 @@ export function NotesField({ label, ...props }: TextInputProps & { label: string
   return <TextInput accessibilityLabel={label} multiline {...inputProps} style={styles.notesInput} {...props} />;
 }
 
-export function PlainInput({ label, style, ...props }: TextInputProps & { label: string }) {
+export function PlainInput({
+  label,
+  style,
+  ...props
+}: TextInputProps & { label: string; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   return <TextInput accessibilityLabel={label} {...inputProps} style={[styles.plainInput, style]} {...props} />;
 }
 
