@@ -57,6 +57,7 @@ et continue donc même si le son échoue.
 `patches/` corrige `expo-audio` (appliqué par `npm ci`) : la bibliothèque reconstruisait la notification de lecture
 à chaque micro-coupure du son, au point de bloquer un appareil lent, et ne
 gardait pas le processeur éveillé écran éteint. À revérifier à chaque mise à jour d'Expo.
+Pour refaire ce fichier : `npx patch-package expo-audio --exclude '^android/build|package\.json$'`.
 
 ## Apparence
 
