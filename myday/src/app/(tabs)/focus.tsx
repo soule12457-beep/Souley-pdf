@@ -93,8 +93,9 @@ export default function FocusScreen() {
   );
 
   if (timer) {
+    // Une clé par étape : chacune s'ouvre en haut de page, même lancée depuis le bas de la précédente.
     return (
-      <TabScreen title="Focus" actions={history}>
+      <TabScreen key="timer" title="Focus" actions={history}>
         <Appear style={styles.active}>
           <ActiveTimer key={timer.startedAt} timer={timer} ringSize={ringSize} />
         </Appear>
@@ -104,7 +105,7 @@ export default function FocusScreen() {
   const subtitle =
     sessions > 0 ? `${plural(sessions, 'session')} aujourd’hui, ${formatDuration(focusSeconds ?? 0)}` : 'Une chose à la fois';
   return (
-    <TabScreen title="Focus" subtitle={subtitle} actions={history}>
+    <TabScreen key={result ? 'result' : 'setup'} title="Focus" subtitle={subtitle} actions={history}>
       {result ? (
         <Finished
           key={result.endedAt}

@@ -162,14 +162,15 @@ export function stopAmbience() {
   }
 }
 
-const chimePlayers: Partial<Record<keyof typeof CHIMES, AudioPlayer>> = {};
-
 export async function playChime(kind: keyof typeof CHIMES): Promise<void> {
   try {
     await applyMode();
-    const chime = (chimePlayers[kind] ??= createAudioPlayer(CHIMES[kind]));
+    const chime = createAudioPlayer(CHIMES[kind]);
     chime.volume = CHIME_VOLUME;
-    await chime.seekTo(0);
+    // Libéré dès la fin : Android le compterait sinon comme un second lecteur, en concurrence avec l'ambiance.
+    chime.addListener('playbackStatusUpdate', (status) => {
+      if (status.didJustFinish || status.error) chime.remove();
+    });
     chime.play();
   } catch (error) {
     // Un signal manqué ne mérite pas d'alerte.

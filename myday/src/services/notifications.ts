@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 import type { Db } from '@/database/types';
 
-import { planReminders, type PlannedReminder } from './reminderPlan';
+import { isDue, planReminders, type PlannedReminder } from './reminderPlan';
 
 const CHANNEL_ID = 'rappels';
 const ID_PREFIX = 'myday-';
@@ -83,13 +83,17 @@ function toTrigger({ trigger, channel }: PlannedReminder): Notifications.Notific
 }
 
 async function applyPlan(db: Db): Promise<void> {
-  const planned = await planReminders(db, Date.now());
+  const now = Date.now();
+  const planned = await planReminders(db, now);
   const signatures = new Map(planned.map((reminder) => [reminder.id, JSON.stringify(reminder)]));
   const upToDate = new Set<string>();
 
   for (const { identifier, content } of await Notifications.getAllScheduledNotificationsAsync()) {
     if (!identifier.startsWith(ID_PREFIX)) continue;
-    if (signatures.get(identifier) === content.data?.signature) {
+    const { signature } = content.data ?? {};
+    // Son heure vient de passer : Android est en train de l'afficher, il ne faut plus y toucher.
+    if (isDue(signature, now)) continue;
+    if (signatures.get(identifier) === signature) {
       upToDate.add(identifier);
     } else {
       await Notifications.cancelScheduledNotificationAsync(identifier);

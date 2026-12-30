@@ -15,6 +15,13 @@ export interface PlannedReminder {
   trigger: { kind: 'date'; at: number } | { kind: 'weekly'; weekday: number; hour: number; minute: number };
 }
 
+/** Vrai si le rappel décrit par `signature` (son contenu en JSON) devait déjà s'afficher. */
+export function isDue(signature: unknown, now: number): boolean {
+  if (typeof signature !== 'string') return false;
+  const { trigger } = JSON.parse(signature) as PlannedReminder;
+  return trigger.kind === 'date' && trigger.at <= now;
+}
+
 /** Android refuse plus de 500 alarmes par application : on programme les plus proches. */
 const MAX_DATED_REMINDERS = 200;
 

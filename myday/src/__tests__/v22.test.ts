@@ -13,7 +13,7 @@ import {
   taskProgress, withDraft, type TaskInput,
 } from '@/features/tasks/repository';
 import { createBackup, parseBackup, restoreBackup } from '@/services/backup';
-import { planReminders } from '@/services/reminderPlan';
+import { isDue, planReminders } from '@/services/reminderPlan';
 
 const TODAY = '2026-12-30'; // un mercredi
 const NOW = new Date(2026, 11, 30, 9, 0).getTime();
@@ -149,6 +149,14 @@ describe('son du mode Focus', () => {
     await storeTimer(db, pauseTimer(timer, NOW + MIN));
     expect(await end()).toBeUndefined();
   });
+});
+
+test('un rappel dont l’heure vient de passer n’est plus annulé', async () => {
+  await beginTimer(db, startTimer('focus', 25 * MIN, null, NOW));
+  const signature = JSON.stringify((await planReminders(db, NOW))[0]);
+  expect(isDue(signature, NOW + 25 * MIN - 1)).toBe(false); // Session arrêtée avant la fin : annulé.
+  expect(isDue(signature, NOW + 25 * MIN)).toBe(true);
+  expect(isDue(undefined, NOW)).toBe(false);
 });
 
 test('statistiques Focus par jour et par semaine', async () => {

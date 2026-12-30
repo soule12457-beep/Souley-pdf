@@ -11,11 +11,6 @@ import { finishTimer, getStoredTimer } from './repository';
 import { getSoundSettings } from './sound';
 import { endsAt } from './timer';
 
-/**
- * Laisse le temps à la notification de fin de partir : enregistrer la session retire du téléphone
- * les rappels devenus inutiles, dont celui-ci s'il n'est pas encore affiché.
- */
-const GRACE_MS = 1500;
 /** Au-delà, l'utilisateur rouvre l'application bien après la fin : pas de signal. */
 const LATE_MS = 10_000;
 
@@ -76,7 +71,6 @@ export function useFocusEngine() {
       const now = Date.now();
       if (now < end || finished) return;
       if (AppState.currentState === 'active') signalEnd(timer.startedAt, chimes && now < end + LATE_MS);
-      if (now < end + GRACE_MS) return;
       finished = true;
       // En arrière-plan, le son garde l'application éveillée : il ne s'arrête qu'une fois la session enregistrée.
       void mutate((db) => finishTimer(db, timer, Date.now())).finally(stopAmbience);
