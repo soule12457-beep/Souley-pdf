@@ -38,7 +38,7 @@ src/
 ├── components/  composants réutilisables
 ├── features/    un dossier par module : accès aux données, logique, affichage
 ├── database/    migrations SQLite et réglages
-├── services/    notifications (le plan des rappels est recalculé depuis la base), sauvegarde
+├── services/    notifications (le plan des rappels est recalculé depuis la base), sons, sauvegarde
 ├── hooks/       lecture et écriture des données, date du jour
 ├── theme/       couleurs, polices, espacements, durées d'animation
 └── utils/       dates, répétitions
@@ -46,6 +46,13 @@ src/
 
 Pour modifier la structure de la base, ajouter une migration à la fin de `src/database/migrations.ts`
 sans toucher aux précédentes : les données déjà enregistrées sont ainsi conservées.
+
+## Sons
+
+Les ambiances et les signaux du mode Focus (`assets/sounds/`) sont des créations originales, calculées par
+`python3 scripts/make_sounds.py` (numpy et ffmpeg) : aucun enregistrement, aucun droit, aucun service en ligne.
+`src/services/soundscape.ts` les joue ; `useFocusEngine` les accorde au minuteur, qui se fie seulement à l'horloge
+et continue donc même si le son échoue.
 
 ## Apparence
 
