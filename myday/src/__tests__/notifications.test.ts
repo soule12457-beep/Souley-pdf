@@ -43,3 +43,26 @@ test('les notifications suivent les modifications des tâches', async () => {
   await syncReminders(db);
   expect(mockScheduled.size).toBe(0);
 });
+
+test('au démarrage, tout est reprogrammé même si la liste semble à jour (après « Forcer l’arrêt »)', async () => {
+  const db = await createTestDb();
+  const schedule = jest.mocked(Notifications.scheduleNotificationAsync);
+  await saveTask(db, null, task, Date.now());
+  await syncReminders(db);
+  const before = [...mockScheduled.entries()];
+  schedule.mockClear();
+
+  // Nouveau lancement : la mémoire de l'application repart de zéro, la liste d'Expo est restée.
+  let restarted = syncReminders;
+  jest.isolateModules(() => {
+    jest.doMock('expo-notifications', () => Notifications);
+    restarted = jest.requireActual<typeof import('@/services/notifications')>('@/services/notifications').syncReminders;
+  });
+  await restarted(db);
+  expect(schedule).toHaveBeenCalledTimes(1);
+  expect([...mockScheduled.entries()]).toEqual(before);
+
+  // Ensuite, seulement ce qui change.
+  await restarted(db);
+  expect(schedule).toHaveBeenCalledTimes(1);
+});

@@ -96,6 +96,12 @@ function toTrigger({ trigger }: PlannedReminder): Notifications.NotificationTrig
   };
 }
 
+/**
+ * « Forcer l'arrêt » et certains économiseurs de batterie effacent les alarmes d'Android sans vider la liste
+ * d'Expo : à chaque démarrage, tout est donc reprogrammé une fois, même ce qui semble à jour.
+ */
+let armed = false;
+
 async function applyPlan(db: Db): Promise<void> {
   const now = Date.now();
   const planned = await planReminders(db, now);
@@ -108,7 +114,7 @@ async function applyPlan(db: Db): Promise<void> {
     // Son heure vient de passer : Android est en train de l'afficher, il ne faut plus y toucher.
     if (isDue(signature, now)) continue;
     if (signatures.get(identifier) === signature) {
-      upToDate.add(identifier);
+      if (armed) upToDate.add(identifier);
     } else {
       await Notifications.cancelScheduledNotificationAsync(identifier);
     }
@@ -128,6 +134,7 @@ async function applyPlan(db: Db): Promise<void> {
       trigger: toTrigger(reminder),
     });
   }
+  armed = true;
 }
 
 let queue: Promise<void> = Promise.resolve();
