@@ -10,7 +10,7 @@ import { getPreferences } from '@/features/settings/preferences';
 import { useQuery } from '@/hooks/useData';
 import { useToday } from '@/hooks/useToday';
 import { colors } from '@/theme';
-import { formatDayMedium } from '@/utils/dates';
+import { formatDayMedium, formatDuration } from '@/utils/dates';
 import { REPEAT_LABELS, type SimpleRepeat } from '@/utils/recurrence';
 
 import type { Priority, TaskInput } from './repository';
@@ -31,7 +31,12 @@ export const projectOptions = (projects: Project[]) => [
   ...projects.map((project) => ({ value: project.id, label: project.name, color: project.color })),
 ];
 
-type Panel = 'date' | 'time' | 'repeat' | 'priority' | 'project';
+export const DURATION_OPTIONS = [
+  { value: null, label: 'Non précisée' },
+  ...[5, 10, 15, 30, 45, 60, 90, 120, 180, 240].map((value) => ({ value, label: formatDuration(value * 60) })),
+];
+
+type Panel = 'duration' | 'date' | 'time' | 'repeat' | 'priority' | 'project';
 
 interface TaskFieldsProps {
   form: TaskInput;
@@ -39,7 +44,7 @@ interface TaskFieldsProps {
   onChange: (changes: Partial<TaskInput>) => void;
 }
 
-/** Date, heure, rappel, répétition, priorité et projet d'une tâche. */
+/** Date, heure, rappel, répétition, durée, priorité et projet d'une tâche. */
 export function TaskFields({ form, projects, onChange }: TaskFieldsProps) {
   const today = useToday();
   const defaultReminder = useQuery(getPreferences)?.defaultReminder ?? null;
@@ -93,6 +98,13 @@ export function TaskFields({ form, projects, onChange }: TaskFieldsProps) {
           valueColor={form.priority === 0 ? colors.textMuted : priority.color}
           onPress={() => setPanel('priority')}
         />
+        <PropertyRow
+          icon="hourglass"
+          label="Durée"
+          value={form.duration ? formatDuration(form.duration * 60) : null}
+          placeholder="Non précisée"
+          onPress={() => setPanel('duration')}
+        />
         {projects.length > 0 && (
           <PropertyRow
             icon="folder"
@@ -122,6 +134,13 @@ export function TaskFields({ form, projects, onChange }: TaskFieldsProps) {
         options={PRIORITY_OPTIONS}
         value={form.priority}
         onSelect={(value: Priority) => onChange({ priority: value })}
+      />
+      <OptionSheet
+        {...sheet('duration')}
+        title="Durée estimée"
+        options={DURATION_OPTIONS}
+        value={form.duration ?? null}
+        onSelect={(duration) => onChange({ duration })}
       />
       <OptionSheet
         {...sheet('project')}

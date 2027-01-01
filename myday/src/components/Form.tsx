@@ -1,13 +1,13 @@
 import type { ComponentRef, ReactNode, Ref } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
-import { colors, fonts, gutter, itemColors, radius, spacing } from '@/theme';
+import { colors, fonts, gutter, spacing } from '@/theme';
 
 import { AppText } from './AppText';
 import { Button } from './Button';
-import { Icon } from './Icon';
+import { ColorGrid } from './ColorGrid';
 
 const HEADER_HEIGHT = 56;
 
@@ -73,13 +73,13 @@ export function FieldTitle({ children }: { children: string }) {
   );
 }
 
-export function Hint({ children, tone }: { children: string; tone?: 'danger' }) {
+export function Hint({ children, tone }: { children: string; tone?: 'danger' | 'warning' }) {
   return (
     <AppText
       variant="caption"
       muted
       accessibilityLiveRegion="polite"
-      style={[styles.hint, tone === 'danger' && { color: colors.danger }]}>
+      style={[styles.hint, tone && { color: colors[tone] }]}>
       {children}
     </AppText>
   );
@@ -89,24 +89,7 @@ export function ColorField({ value, onChange }: { value: string; onChange: (colo
   return (
     <View>
       <FieldTitle>Couleur</FieldTitle>
-      <View style={styles.swatches}>
-        {itemColors.map((color) => {
-          const selected = value === color.value;
-          return (
-            <Pressable
-              key={color.value}
-              accessibilityRole="radio"
-              aria-checked={selected}
-              accessibilityLabel={color.label}
-              onPress={() => onChange(color.value)}
-              style={[styles.swatch, { borderColor: selected ? color.value : 'transparent' }]}>
-              <View style={[styles.swatchFill, { backgroundColor: color.value }]}>
-                {selected && <Icon name="check" size={18} color={colors.onAccent} />}
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
+      <ColorGrid value={value} onChange={onChange} />
     </View>
   );
 }
@@ -153,7 +136,4 @@ const styles = StyleSheet.create({
   },
   fieldTitle: { paddingHorizontal: gutter, paddingBottom: spacing.sm },
   hint: { paddingHorizontal: gutter, marginTop: -spacing.sm },
-  swatches: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: gutter, maxWidth: 380 },
-  swatch: { padding: 3, borderWidth: 2, borderRadius: radius.full },
-  swatchFill: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full },
 });

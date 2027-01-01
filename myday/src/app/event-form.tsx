@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { colorName, ColorSheet } from '@/components/ColorGrid';
 import { DateSheet } from '@/components/DateSheet';
 import { FormScreen, Hint, NotesField, PlainInput, TitleField } from '@/components/Form';
 import { Icon } from '@/components/Icon';
@@ -15,14 +16,16 @@ import { WeekdayPicker } from '@/components/WeekdayPicker';
 import { SCOPES } from '@/features/agenda/scopes';
 import { EVENT_REPEAT_OPTIONS, optionOf, repeatFrom } from '@/features/agenda/repeatOptions';
 import {
-  deleteEvent, detachOccurrence, getEvent, getShownDay, saveEvent, saveSeries, skipOccurrence,
+  deleteEvent, detachOccurrence, getEvent, getShownDay, listEventsOfDay, saveEvent, saveSeries, skipOccurrence,
   type AgendaEvent, type EventInput, type Scope,
 } from '@/features/agenda/repository';
+import { findOverlaps } from '@/features/organize/engine';
+import { describeOverlaps } from '@/features/organize/text';
 import { getPreferences, type Preferences } from '@/features/settings/preferences';
 import { useQuery } from '@/hooks/useData';
 import { useFormActions } from '@/hooks/useFormActions';
 import { useToday } from '@/hooks/useToday';
-import { colors, defaultItemColor, eventTone, radius, spacing } from '@/theme';
+import { colors, defaultItemColor, eventTone, radius, spacing, toTone } from '@/theme';
 import { endAfter, formatDayMedium, toMinutes, type DayKey } from '@/utils/dates';
 import { daysOf, moveRepeat, occurrenceFrom, repeatLabel, repeatOnDays, seriesStart } from '@/utils/recurrence';
 
@@ -56,7 +59,7 @@ export default function EventFormScreen() {
   return <EventForm key={id ?? 'new'} saved={event} initial={initial} preferences={preferences} />;
 }
 
-type Panel = 'day' | 'start' | 'end' | 'repeat' | 'until' | 'save-scope' | 'delete-scope';
+type Panel = 'color' | 'day' | 'start' | 'end' | 'repeat' | 'until' | 'save-scope' | 'delete-scope';
 
 interface EventFormProps {
   saved: AgendaEvent | null;
@@ -91,6 +94,9 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
         )
       : null;
   const invalidUntil = firstDay !== null && form.repeat_until !== null && form.repeat_until < firstDay;
+
+  const color = form.tone ?? defaultItemColor;
+  const overlaps = findOverlaps(useQuery(listEventsOfDay, form.day) ?? [], form, id);
 
   /** Déplacer le début garde la même durée. */
   const setStart = (start_time: string) => {
@@ -127,7 +133,7 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
       }>
       <Stack.Screen options={{ title: id === null ? 'Nouvel événement' : 'Événement' }} />
       <View>
-        <View style={styles.bar} />
+        <View style={[styles.bar, { backgroundColor: eventTone(form.tone ?? null).main }]} />
         <TitleField
           label="Titre"
           placeholder="Nom de l'événement"
@@ -197,6 +203,9 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
           />
         )}
       </RowGroup>
+      {overlaps.length > 0 && !invalidEnd && (
+        <Hint tone="warning">{describeOverlaps(overlaps)}</Hint>
+      )}
       {invalidEnd && <Hint tone="danger">{"L'heure de fin doit être après l'heure de début."}</Hint>}
       {noDay && <Hint tone="danger">Choisis au moins un jour.</Hint>}
       {!occurrence && firstDay && firstDay !== form.day && !invalidUntil && (
@@ -214,6 +223,14 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
             onChangeText={(location) => update({ location })}
           />
         </View>
+        <PropertyRow
+          icon="palette"
+          label="Couleur"
+          value={colorName(color)}
+          valueColor={colors.textMuted}
+          dotColor={color}
+          onPress={() => setPanel('color')}
+        />
       </RowGroup>
       <NotesField
         label="Notes"
@@ -222,6 +239,7 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
         onChangeText={(notes) => update({ notes })}
       />
 
+      <ColorSheet {...sheet('color')} value={color} onChange={(next) => update({ tone: toTone(next) })} />
       <DateSheet {...sheet('day')} value={form.day} onChange={(day) =>
           // Déplacer une occurrence d'une série remplace son jour de la semaine.
           update({ day, repeat: occurrence && form.repeat ? moveRepeat(form.repeat, form.day, day) : form.repeat })
@@ -263,7 +281,7 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
 const styles = StyleSheet.create({
   bar: {
     position: 'absolute', top: spacing.sm + 4, bottom: 4, left: 8, width: 4,
-    borderRadius: radius.full, backgroundColor: eventTone.main,
+    borderRadius: radius.full,
   },
   days: { paddingBottom: spacing.sm },
   location: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },

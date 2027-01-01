@@ -12,7 +12,7 @@ import { formatDayLong, fromMinutes, toMinutes, WEEKDAY_INITIALS, type DayKey } 
 
 import { DragPreview, DraggableEvent, IN_FRONT, useDragGrid, type OnMove } from './EventDrag';
 import { eventHref, formatEventTime } from './EventRow';
-import { layoutDay } from './layout';
+import { layoutDay, taskEnd } from './layout';
 import type { AgendaEvent } from './repository';
 
 const HOUR_HEIGHT = 50;
@@ -74,7 +74,7 @@ export function WeekTimeline({ days, today, events, tasks, onOpenDay, onMove }: 
           title: task.title,
           label: `${task.title}, tâche${task.due_time ? ` à ${task.due_time}` : ' sans heure'}`,
           start_time: task.due_time,
-          end_time: null,
+          end_time: taskEnd(task),
           event: null,
           done: task.completed_at !== null,
           open: () => router.push({ pathname: '/task-form', params: { id: task.id } }),
@@ -124,7 +124,7 @@ export function WeekTimeline({ days, today, events, tasks, onOpenDay, onMove }: 
                     accessibilityLabel={item.label}
                     hitSlop={{ top: 2, bottom: 2 }}
                     onPress={item.open}
-                    style={[styles.chip, item.event ? styles.eventFill : styles.taskFill]}
+                    style={[styles.chip, item.event ? eventFill(item.event) : styles.taskFill]}
                   >
                     <Title item={item} lines={1} />
                   </Pressable>
@@ -198,7 +198,7 @@ export function WeekTimeline({ days, today, events, tasks, onOpenDay, onMove }: 
                         days={days}
                         dayWidth={dayWidth}
                         onMove={onMove}
-                        style={[styles.slot, styles.eventFill, place]}
+                        style={[styles.slot, eventFill(item.event), place]}
                       >
                         {title}
                       </DraggableEvent>
@@ -229,6 +229,11 @@ export function WeekTimeline({ days, today, events, tasks, onOpenDay, onMove }: 
     </View>
   );
 }
+
+const eventFill = ({ tone }: AgendaEvent) => ({
+  backgroundColor: eventTone(tone).fill,
+  borderLeftColor: eventTone(tone).main,
+});
 
 function Title({ item, lines }: { item: Item; lines: number }) {
   return (
@@ -281,7 +286,6 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     overflow: 'hidden',
   },
-  eventFill: { backgroundColor: eventTone.fill, borderLeftColor: eventTone.main },
   taskFill: { backgroundColor: colors.cardRaised },
   title: { fontSize: 10.5, lineHeight: LINE_HEIGHT, color: colors.text },
   done: { color: colors.textFaint, textDecorationLine: 'line-through' },

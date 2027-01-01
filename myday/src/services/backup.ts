@@ -8,7 +8,7 @@ const TABLES = [
 ] as const;
 
 /** Ce qui n'a de sens que sur ce téléphone, maintenant : minuteur, rappels reportés, état des sauvegardes. */
-const LOCAL_SETTINGS = ['focus_timer', 'focus_result', 'snoozed', 'backup_folder', 'last_export'];
+const LOCAL_SETTINGS = ['organize_refused', 'focus_timer', 'focus_result', 'snoozed', 'backup_folder', 'last_export'];
 
 type Row = Record<string, string | number | null>;
 

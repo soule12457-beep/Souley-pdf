@@ -42,7 +42,7 @@ src/
 ├── hooks/       lecture et écriture des données, date du jour
 ├── theme/       couleurs, polices, espacements, durées d'animation
 └── utils/       dates, répétitions
-modules/         code Android propre à MyDay
+modules/         code Android propre à MyDay (minuteur, raccourcis de l'icône)
 ```
 
 Pour modifier la structure de la base, ajouter une migration à la fin de `src/database/migrations.ts`
@@ -50,13 +50,22 @@ sans toucher aux précédentes : les données déjà enregistrées sont ainsi co
 
 ## Événements
 
-Tous les événements ont la même couleur, `eventTone` dans `src/theme/index.ts`, tirée de l'accent de l'application.
-La colonne `color` des événements n'est plus affichée ; elle est conservée pour ne rien perdre des anciennes données.
+`eventTone` dans `src/theme/index.ts` donne les couleurs d'un événement : l'accent de l'application, ou celle choisie par
+l'utilisateur (colonne `tone`, vide pour l'accent). L'ancienne colonne `color` n'est plus affichée depuis la 2.5 ; elle est
+conservée pour ne rien perdre des anciennes données.
 
 `src/utils/recurrence.ts` contient les rythmes de répétition (`days:1010000` = lundi et mercredi). Une série est une
 seule ligne ; un jour retiré ou déplacé est noté dans `event_exceptions`.
 `src/features/tasks/quickParse.ts` lit les phrases en français ; `audit.test.ts` liste celles qui doivent être comprises.
 `src/features/agenda/EventDrag.tsx` gère le déplacement par appui long dans les vues Jour et Semaine.
+
+## Organisation de la journée
+
+`src/features/organize/engine.ts` compare événements, échéances, priorités et temps libre, et en tire des propositions :
+conflits, planning du jour, reports, oublis. Ce sont des règles fixes, sans intelligence artificielle ni réseau : les mêmes
+données donnent toujours les mêmes propositions (`organize.test.ts`). Le moteur n'écrit jamais dans la base ; seul
+`useSuggestions.ts` applique une proposition, quand l'utilisateur l'accepte, et chaque geste s'annule. Les refus sont
+gardés dans le réglage `organize_refused`, avec une date de péremption.
 
 ## Sauvegardes et confidentialité
 
@@ -100,4 +109,5 @@ Samsung ne montre ces notifications qu'à partir de One UI 8.5, grâce à une cl
 
 Les écrans n'utilisent que les couleurs, polices et espacements de `src/theme/index.ts`.
 Les polices sont Plus Jakarta Sans (titres) et Geist (textes) ; les icônes viennent de Lucide, réduites à celles utilisées
-(`assets/fonts/lucide.ttf` et `src/components/iconGlyphs.ts`).
+(`assets/fonts/lucide.ttf` et `src/components/iconGlyphs.ts`). Pour en ajouter une, refaire les deux à partir de la police
+complète du paquet `lucide-static` avec `pyftsubset` (fonttools). Les icônes d'habitude sont dans `src/features/habits/icons.ts`.

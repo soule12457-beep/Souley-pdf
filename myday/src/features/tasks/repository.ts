@@ -16,6 +16,8 @@ export interface Task {
   completed_at: number | null;
   completed_day: string | null;
   repeat: SimpleRepeat | null;
+  /** Durée estimée en minutes, ou null si elle n'a pas été précisée. */
+  duration: number | null;
   project_name: string | null;
   project_color: string | null;
   subtasks_total: number;
@@ -38,12 +40,12 @@ export const withDraft = (subtasks: SubtaskInput[], draft: string): SubtaskInput
 export type TaskInput = Pick<
   Task,
   'title' | 'notes' | 'priority' | 'due_date' | 'due_time' | 'reminder_minutes' | 'project_id' | 'repeat'
->;
+> & Partial<Pick<Task, 'duration'>>;
 
 export type TaskFilter = 'today' | 'upcoming' | 'undated' | 'done';
 
 const SELECT = `SELECT t.id, t.title, t.notes, t.priority, t.due_date, t.due_time, t.reminder_minutes,
-  t.project_id, t.completed_at, t.completed_day, t.repeat, p.name AS project_name, p.color AS project_color,
+  t.project_id, t.completed_at, t.completed_day, t.repeat, t.duration, p.name AS project_name, p.color AS project_color,
   (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id) AS subtasks_total,
   (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id AND s.done = 1) AS subtasks_done
   FROM tasks t LEFT JOIN projects p ON p.id = t.project_id`;
@@ -175,6 +177,7 @@ const values = (input: TaskInput) =>
     input.due_date && input.due_time ? input.reminder_minutes : null,
     input.project_id,
     input.due_date ? input.repeat : null,
+    input.duration ?? null,
   ] as const;
 
 /** Enregistre la tâche et renvoie son identifiant. */
@@ -182,8 +185,8 @@ export async function saveTask(db: Db, id: number | null, input: TaskInput, now:
   if (id === null) {
     const { lastInsertRowId } = await db.runAsync(
       `INSERT INTO tasks (title, notes, priority, due_date, due_time, reminder_minutes, project_id, repeat,
-         repeat_anchor, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         duration, repeat_anchor, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ...values(input),
       input.due_date,
       now,
@@ -194,7 +197,7 @@ export async function saveTask(db: Db, id: number | null, input: TaskInput, now:
     // Le jour de référence d'une répétition ne change que si l'utilisateur déplace la tâche.
     `UPDATE tasks SET repeat_anchor = CASE WHEN due_date IS ? THEN repeat_anchor ELSE ? END,
        title = ?, notes = ?, priority = ?, due_date = ?, due_time = ?,
-       reminder_minutes = ?, project_id = ?, repeat = ? WHERE id = ?`,
+       reminder_minutes = ?, project_id = ?, repeat = ?, duration = ? WHERE id = ?`,
     input.due_date,
     input.due_date,
     ...values(input),
@@ -298,8 +301,8 @@ async function createNextTask(
   const nextDay = occurrenceFrom(row.repeat_anchor ?? dueDate, repeat, addDays(after, 1));
   const { lastInsertRowId: nextId } = await db.runAsync(
     `INSERT INTO tasks (title, notes, priority, due_date, due_time, reminder_minutes, project_id, repeat,
-       repeat_anchor, created_at)
-     SELECT title, notes, priority, ?, due_time, reminder_minutes, project_id, repeat, repeat_anchor, ?
+       repeat_anchor, duration, created_at)
+     SELECT title, notes, priority, ?, due_time, reminder_minutes, project_id, repeat, repeat_anchor, duration, ?
      FROM tasks WHERE id = ?`,
     nextDay,
     now,
@@ -318,6 +321,36 @@ export async function moveTasks(db: Db, ids: number[], day: DayKey): Promise<voi
   if (ids.length === 0) return;
   const marks = ids.map(() => '?').join(', ');
   await db.runAsync(`UPDATE tasks SET due_date = ? WHERE id IN (${marks})`, day, ...ids);
+}
+
+/** Place d'une tâche dans le temps : de quoi la déplacer, puis tout remettre comme avant. */
+export type Placement = Pick<Task, 'id' | 'due_date' | 'due_time' | 'reminder_minutes'>;
+
+/** Change la date, l'heure et le rappel de plusieurs tâches ; renvoie leur place précédente, pour « Annuler ». */
+export async function placeTasks(db: Db, placements: Placement[]): Promise<Placement[]> {
+  const previous: Placement[] = [];
+  await db.withTransactionAsync(async () => {
+    for (const { id, due_date, due_time, reminder_minutes } of placements) {
+      const saved = await db.getFirstAsync<Placement>(
+        'SELECT id, due_date, due_time, reminder_minutes FROM tasks WHERE id = ?',
+        id,
+      );
+      if (!saved) continue;
+      previous.push(saved);
+      await db.runAsync(
+        'UPDATE tasks SET due_date = ?, due_time = ?, reminder_minutes = ? WHERE id = ?',
+        due_date,
+        due_time,
+        due_time ? reminder_minutes : null,
+        id,
+      );
+    }
+  });
+  return previous;
+}
+
+export async function setTaskPriority(db: Db, id: number, priority: Priority): Promise<void> {
+  await db.runAsync('UPDATE tasks SET priority = ? WHERE id = ?', priority, id);
 }
 
 export async function deleteTask(db: Db, id: number): Promise<void> {

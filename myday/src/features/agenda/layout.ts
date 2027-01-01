@@ -1,4 +1,4 @@
-import { fromMinutes, toMinutes } from '@/utils/dates';
+import { endAfter, fromMinutes, toMinutes } from '@/utils/dates';
 
 export interface Slot<T> {
   item: T;
@@ -11,6 +11,10 @@ export interface Slot<T> {
 
 /** Durée affichée quand l'heure de fin n'est pas connue. */
 export const DEFAULT_MINUTES = 60;
+
+/** Fin d'une tâche dans l'agenda, quand sa durée est connue. */
+export const taskEnd = (task: { due_time: string | null; duration: number | null }) =>
+  task.due_time && task.duration ? endAfter(task.due_time, task.duration) : null;
 
 /** Place les éléments d'une journée côte à côte quand ils se chevauchent. */
 export function layoutDay<T extends { start_time: string | null; end_time: string | null }>(items: T[]): Slot<T>[] {

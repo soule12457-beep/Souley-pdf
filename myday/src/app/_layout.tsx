@@ -24,11 +24,17 @@ import { useFocusEngine } from '@/features/focus/useFocusEngine';
 import { getPreferences } from '@/features/settings/preferences';
 import { useAutoBackup } from '@/hooks/useAutoBackup';
 import { useMutation, useQuery } from '@/hooks/useData';
-import { setHapticsEnabled } from '@/services/haptics';
+import { setHapticLevel } from '@/services/haptics';
 import { applyLiveChange } from '@/services/liveTimer';
 import { DONE_ACTION, setupNotifications, SNOOZE_ACTION, syncReminders } from '@/services/notifications';
 import { applyReminderAction, isReminderTarget } from '@/services/reminderActions';
 import { colors, fonts, spacing } from '@/theme';
+
+/** Ouvert depuis un raccourci ou un rappel, un écran garde toujours l'accueil derrière lui. */
+export const unstable_settings = { anchor: '(tabs)' };
+
+/** Écrans où l'on avance dans le détail : ils arrivent de la droite. Les formulaires montent du bas. */
+const DEEPER = { animation: 'slide_from_right' } as const;
 
 /** Une pause faite depuis la notification, application fermée, est enregistrée avant toute lecture du minuteur. */
 async function openDatabase(db: SQLiteDatabase) {
@@ -94,7 +100,7 @@ function Navigator() {
 
   useEffect(() => {
     if (!preferences) return;
-    setHapticsEnabled(preferences.haptics);
+    setHapticLevel(preferences.haptics);
     if (opened.current) return;
     opened.current = true;
     // L'onglet choisi ne concerne qu'une ouverture normale, pas celle depuis un rappel.
@@ -140,13 +146,14 @@ function Navigator() {
       <Stack.Screen name="task-form" options={{ title: 'Tâche' }} />
       <Stack.Screen name="event-form" options={{ title: 'Événement' }} />
       <Stack.Screen name="habit-form" options={{ title: 'Habitude' }} />
-      <Stack.Screen name="habit/[id]" options={{ title: '' }} />
+      <Stack.Screen name="habit/[id]" options={{ title: '', ...DEEPER }} />
       <Stack.Screen name="project-form" options={{ title: 'Projet' }} />
-      <Stack.Screen name="projects" options={{ title: 'Projets' }} />
-      <Stack.Screen name="project/[id]" options={{ title: '' }} />
-      <Stack.Screen name="focus-history" options={{ title: 'Sessions Focus' }} />
-      <Stack.Screen name="stats" options={{ title: 'Statistiques' }} />
-      <Stack.Screen name="settings" options={{ title: 'Réglages' }} />
+      <Stack.Screen name="projects" options={{ title: 'Projets', ...DEEPER }} />
+      <Stack.Screen name="project/[id]" options={{ title: '', ...DEEPER }} />
+      <Stack.Screen name="focus-history" options={{ title: 'Sessions Focus', ...DEEPER }} />
+      <Stack.Screen name="organize" options={{ title: 'Organiser', ...DEEPER }} />
+      <Stack.Screen name="stats" options={{ title: 'Statistiques', ...DEEPER }} />
+      <Stack.Screen name="settings" options={{ title: 'Réglages', ...DEEPER }} />
     </Stack>
   );
 }

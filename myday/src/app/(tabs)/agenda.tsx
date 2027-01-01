@@ -2,7 +2,9 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, SectionList, StyleSheet, View } from 'react-native';
 
-import { Button } from '@/components/Button';
+import { Loading } from '@/components/Loading';
+import { Appear } from '@/components/Appear';
+import { Button, IconButton } from '@/components/Button';
 import { Card, placeOf } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
 import { FAB_SPACE } from '@/components/Fab';
@@ -16,6 +18,7 @@ import { listDayMarks, listEventsBetween, listEventsOfDay, type AgendaEvent } fr
 import { useEventMove } from '@/features/agenda/useEventMove';
 import { WeekHeader, WeekStrip } from '@/features/agenda/WeekStrip';
 import { WeekTimeline } from '@/features/agenda/WeekTimeline';
+import { findConflicts } from '@/features/organize/engine';
 import { AGENDA_VIEWS, getPreferences, savePreferences, type AgendaView } from '@/features/settings/preferences';
 import { listTasksBetween, listTasksOfDay } from '@/features/tasks/repository';
 import { TaskRow } from '@/features/tasks/TaskRow';
@@ -69,7 +72,12 @@ export default function AgendaScreen() {
   return (
     <TabFrame
       title="Agenda"
-      actions={showToday && <Button variant="ghost" label="Aujourd'hui" onPress={() => select(today)} />}
+      actions={
+        <>
+          {showToday && <Button variant="ghost" label="Aujourd'hui" onPress={() => select(today)} />}
+          <IconButton icon="calendar-check" label="Organiser ma journée" onPress={() => router.push('/organize')} />
+        </>
+      }
       fab={{
         label: 'Ajouter un événement',
         onPress: () => router.push({ pathname: '/event-form', params: { day: view === 'list' ? today : selected } }),
@@ -78,6 +86,7 @@ export default function AgendaScreen() {
       <View style={styles.views}>
         <Segmented options={AGENDA_VIEWS} value={view} onChange={changeView} />
       </View>
+      <Appear key={view} style={styles.flex}>
       {view === 'day' && <DayView selected={selected} today={today} onSelect={select} />}
       {view === 'week' && (
         <WeekView selected={selected} today={today} onSelect={select} onOpenDay={openDay} />
@@ -86,6 +95,7 @@ export default function AgendaScreen() {
         <MonthView selected={selected} today={today} month={month} onChangeMonth={setMonth} onSelect={select} />
       )}
       {view === 'list' && <UpcomingView today={today} />}
+      </Appear>
     </TabFrame>
   );
 }
@@ -152,6 +162,7 @@ function MonthView({
   const events = useQuery(listEventsOfDay, selected);
   const tasks = useQuery(listTasksOfDay, selected);
   const count = (events?.length ?? 0) + (tasks?.length ?? 0);
+  const inConflict = new Set(findConflicts(events ?? []).flat());
   return (
     <ScrollView contentContainerStyle={styles.list}>
       <Card style={styles.month}>
@@ -172,7 +183,7 @@ function MonthView({
       <SectionTitle title={capitalize(formatDayLong(selected))} detail={count > 0 ? String(count) : undefined} />
       {events?.length === 0 && tasks?.length === 0 && <EmptyState icon="calendar" title="Rien de prévu ce jour-là" />}
       {events?.map((event, index) => (
-        <EventRow key={event.id} event={event} place={placeOf(index, count)} />
+        <EventRow key={event.id} event={event} conflict={inConflict.has(event)} place={placeOf(index, count)} />
       ))}
       {tasks?.map((task, index) => (
         <TaskRow
@@ -190,7 +201,8 @@ function MonthView({
 
 function UpcomingView({ today }: { today: DayKey }) {
   const events = useQuery(listEventsBetween, today, addDays(today, LIST_DAYS));
-  if (!events) return null;
+  if (!events) return <Loading />;
+  const inConflict = new Set(findConflicts(events).flat());
   const sections: { day: DayKey; data: AgendaEvent[] }[] = [];
   for (const event of events) {
     const last = sections.at(-1);
@@ -212,13 +224,14 @@ function UpcomingView({ today }: { today: DayKey }) {
           color={section.day === today ? colors.accent : undefined}
         />
       )}
-      renderItem={({ item, index, section }) => <EventRow event={item} place={placeOf(index, section.data.length)} />}
+      renderItem={({ item, index, section }) => <EventRow event={item} conflict={inConflict.has(item)} place={placeOf(index, section.data.length)} />}
     />
   );
 }
 
 const styles = StyleSheet.create({
   views: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
+  flex: { flex: 1 },
   month: { marginTop: spacing.sm, padding: spacing.sm },
   list: { paddingBottom: FAB_SPACE },
 });

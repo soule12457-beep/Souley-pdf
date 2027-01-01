@@ -2,6 +2,7 @@ import { getSetting, setSetting } from '@/database/settings';
 import type { Db } from '@/database/types';
 import { NO_CRITERIA, type TaskCriteria, type TaskSort } from '@/features/tasks/filters';
 import type { Priority } from '@/features/tasks/repository';
+import type { HapticLevel } from '@/services/haptics';
 
 export const START_TABS = [
   { value: 'index', label: 'Accueil', icon: 'house' },
@@ -23,10 +24,17 @@ export type AgendaView = (typeof AGENDA_VIEWS)[number]['value'];
 
 export interface Preferences {
   startTab: StartTab;
-  haptics: boolean;
+  haptics: HapticLevel;
   homeHabits: boolean;
+  /** Propositions d'organisation sur l'accueil. */
+  homeOrganize: boolean;
   homeWeek: boolean;
   homeProjects: boolean;
+  /** Plage dans laquelle les tâches peuvent être placées. */
+  dayStart: string;
+  dayEnd: string;
+  /** Durée supposée d'une tâche qui n'en a pas, en minutes. */
+  taskMinutes: number;
   /** Durée proposée pour un nouvel événement, en minutes. */
   eventMinutes: number;
   /** Rappel proposé quand on donne une heure à une tâche ou à un événement. */
@@ -45,10 +53,14 @@ export interface Preferences {
 
 export const DEFAULT_PREFERENCES: Preferences = {
   startTab: 'index',
-  haptics: true,
+  haptics: 'full',
   homeHabits: true,
+  homeOrganize: true,
   homeWeek: true,
   homeProjects: true,
+  dayStart: '08:00',
+  dayEnd: '21:00',
+  taskMinutes: 30,
   eventMinutes: 60,
   defaultReminder: null,
   notifyTasks: true,
@@ -81,11 +93,19 @@ export async function getPreferences(db: Db): Promise<Preferences> {
     return DEFAULT_PREFERENCES;
   }
   if (typeof value !== 'object' || value === null) return DEFAULT_PREFERENCES;
+  // Une journée qui finirait avant de commencer ne laisserait aucune place.
+  const [dayStart, dayEnd] = [time(value.dayStart), time(value.dayEnd)];
+  const validDay = dayStart !== null && dayEnd !== null && dayStart < dayEnd;
   const criteria = (value.tasks ?? {}) as Partial<TaskCriteria>;
   return {
     startTab: oneOf(value.startTab, START_TABS.map((tab) => tab.value), 'index'),
-    haptics: value.haptics !== false,
+    // Avant la 2.6, c'était un simple oui ou non.
+    haptics: value.haptics === false ? 'off' : oneOf<HapticLevel>(value.haptics, ['off', 'light', 'full'], 'full'),
     homeHabits: value.homeHabits !== false,
+    homeOrganize: value.homeOrganize !== false,
+    dayStart: validDay ? dayStart : DEFAULT_PREFERENCES.dayStart,
+    dayEnd: validDay ? dayEnd : DEFAULT_PREFERENCES.dayEnd,
+    taskMinutes: minutes(value.taskMinutes, 5) ?? DEFAULT_PREFERENCES.taskMinutes,
     homeWeek: value.homeWeek !== false,
     homeProjects: value.homeProjects !== false,
     eventMinutes: minutes(value.eventMinutes, 5) ?? DEFAULT_PREFERENCES.eventMinutes,

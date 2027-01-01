@@ -60,10 +60,13 @@ describe('préférences', () => {
   test('gardées, et valeurs par défaut pour ce qui est absent ou abîmé', async () => {
     expect(await getPreferences(db)).toEqual(DEFAULT_PREFERENCES);
     await savePreferences(db, { startTab: 'tasks', morning: '07:15' });
-    await savePreferences(db, { haptics: false });
+    await savePreferences(db, { haptics: 'light' });
     expect(await getPreferences(db)).toEqual({
-      ...DEFAULT_PREFERENCES, startTab: 'tasks', morning: '07:15', haptics: false,
+      ...DEFAULT_PREFERENCES, startTab: 'tasks', morning: '07:15', haptics: 'light',
     });
+    // Réglage d'avant la 2.6 : un simple oui ou non.
+    await setSetting(db, 'preferences', '{"haptics":false,"dayStart":"22:00","dayEnd":"08:00"}');
+    expect(await getPreferences(db)).toEqual({ ...DEFAULT_PREFERENCES, haptics: 'off' });
     for (const broken of ['abîmé', 'null', '3', '[]', '{"startTab":"x","eventMinutes":-4,"morning":"25:99","tasks":{"sort":1}}']) {
       await setSetting(db, 'preferences', broken);
       expect(await getPreferences(db)).toEqual(DEFAULT_PREFERENCES);

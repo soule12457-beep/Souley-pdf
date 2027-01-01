@@ -82,7 +82,7 @@ describe('agenda', () => {
     await saveTask(db, null, task({ due_date: TODAY }), NOW);
     await saveTask(db, null, task({ due_date: TODAY }), NOW);
     await setTaskDone(db, 2, true, NOW);
-    expect(await listDayMarks(db, '2026-12-01', '2026-12-31')).toEqual([{ day: TODAY, events: 1, tasks: 1 }]);
+    expect(await listDayMarks(db, '2026-12-01', '2026-12-31')).toEqual([{ day: TODAY, events: 1, tasks: 1, tones: [null] }]);
   });
 });
 

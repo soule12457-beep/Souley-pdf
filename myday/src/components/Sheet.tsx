@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
-import { colors, gutter, radius, spacing, touchTarget } from '@/theme';
+import { hapticSelect } from '@/services/haptics';
+import { colors, durations, gutter, radius, spacing, touchTarget } from '@/theme';
 
 import { Appear } from './Appear';
 import { AppText } from './AppText';
@@ -16,10 +19,12 @@ interface SheetProps {
   children: ReactNode;
 }
 
-/** Panneau qui monte du bas de l'écran. Se ferme avec Retour ou en touchant à côté. */
+/** Glissement ou vitesse à partir desquels le panneau se ferme. */
+const CLOSE_DISTANCE = 80;
+const CLOSE_VELOCITY = 900;
+
+/** Panneau qui monte du bas de l'écran. Se ferme avec Retour, en touchant à côté ou en tirant son en-tête. */
 export function Sheet({ visible, onClose, title, children }: SheetProps) {
-  const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   return (
     <Modal
       visible={visible}
@@ -31,20 +36,53 @@ export function Sheet({ visible, onClose, title, children }: SheetProps) {
       {/* Une fenêtre Android à part : les gestes (curseurs) y ont besoin de leur propre racine. */}
       <GestureHandlerRootView style={styles.root}>
         <Pressable accessibilityRole="button" accessibilityLabel="Fermer" onPress={onClose} style={styles.backdrop} />
-        <Appear
-          slide={360}
-          accessibilityViewIsModal
-          style={[styles.sheet, { maxHeight: height * 0.88, paddingBottom: insets.bottom + spacing.lg }]}>
-          <View style={styles.handle} />
-          {title && (
-            <AppText variant="heading" accessibilityRole="header" style={styles.title}>
-              {title}
-            </AppText>
-          )}
+        <Panel title={title} onClose={onClose}>
           {children}
-        </Appear>
+        </Panel>
       </GestureHandlerRootView>
     </Modal>
+  );
+}
+
+/** À part : il est recréé à chaque ouverture, donc toujours à sa place de départ. */
+function Panel({ title, onClose, children }: Omit<SheetProps, 'visible'>) {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const offset = useSharedValue(0);
+  const pan = usePanGesture({
+    activeOffsetY: 8,
+    onUpdate: (event) => {
+      offset.set(Math.max(0, event.translationY));
+    },
+    onDeactivate: (event) => {
+      if (event.translationY > CLOSE_DISTANCE || event.velocityY > CLOSE_VELOCITY) {
+        offset.set(withTiming(height, { duration: durations.normal }));
+        scheduleOnRN(onClose);
+      } else {
+        offset.set(withTiming(0, { duration: durations.fast }));
+      }
+    },
+  });
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateY: offset.get() }] }));
+  return (
+    <Animated.View style={[styles.holder, moved]}>
+      <Appear
+        slide={360}
+        accessibilityViewIsModal
+        style={[styles.sheet, { maxHeight: height * 0.88, paddingBottom: insets.bottom + spacing.lg }]}>
+        <GestureDetector gesture={pan}>
+          <View collapsable={false} style={styles.grip}>
+            <View style={styles.handle} />
+            {title && (
+              <AppText variant="heading" accessibilityRole="header" style={styles.title}>
+                {title}
+              </AppText>
+            )}
+          </View>
+        </GestureDetector>
+        {children}
+      </Appear>
+    </Animated.View>
   );
 }
 
@@ -83,6 +121,7 @@ export function OptionSheet<T extends string | number | null>({
               accessibilityLabel={option.label}
               accessibilityState={{ selected }}
               onPress={() => {
+                hapticSelect();
                 onClose();
                 onSelect(option.value);
               }}
@@ -115,11 +154,13 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 560,
     alignSelf: 'center',
-    paddingTop: spacing.sm,
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
     backgroundColor: colors.card,
   },
+  holder: { width: '100%' },
+  // Assez haut pour être attrapé facilement du pouce.
+  grip: { minHeight: 28, paddingTop: spacing.sm },
   handle: {
     width: 36,
     height: 4,

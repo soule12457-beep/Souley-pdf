@@ -9,8 +9,10 @@ export interface AgendaEvent {
   title: string;
   notes: string;
   location: string;
-  /** Choisie avant la 2.5 : conservée dans les données, mais tous les événements ont désormais l’accent du thème. */
+  /** Choisie avant la 2.5 : conservée dans les données, mais plus affichée. Voir `tone`. */
   color: string;
+  /** Couleur choisie par l'utilisateur, ou null pour l'accent du thème. */
+  tone: string | null;
   /** Pour un événement répété lu dans l'agenda : le jour de cette occurrence. */
   day: DayKey;
   /** null pour un événement qui dure toute la journée. */
@@ -22,12 +24,14 @@ export interface AgendaEvent {
   repeat_until: DayKey | null;
 }
 
-export type EventInput = Omit<AgendaEvent, 'id'>;
+export type EventInput = Omit<AgendaEvent, 'id' | 'tone'> & Partial<Pick<AgendaEvent, 'tone'>>;
 
 export interface DayMarks {
   day: DayKey;
   events: number;
   tasks: number;
+  /** Couleurs différentes des événements du jour. */
+  tones: (string | null)[];
 }
 
 /** Portée de la recherche du prochain événement. */
@@ -88,18 +92,23 @@ export async function getNextEvent(db: Db, today: DayKey, time: string): Promise
 /** Nombre d'événements et de tâches ouvertes par jour, pour marquer le calendrier. */
 export async function listDayMarks(db: Db, from: DayKey, to: DayKey): Promise<DayMarks[]> {
   const marks = new Map<DayKey, DayMarks>();
-  const add = (day: DayKey, events: number, tasks: number) => {
-    const mark = marks.get(day) ?? { day, events: 0, tasks: 0 };
-    marks.set(day, { day, events: mark.events + events, tasks: mark.tasks + tasks });
+  const markOf = (day: DayKey) => {
+    const mark = marks.get(day) ?? { day, events: 0, tasks: 0, tones: [] };
+    marks.set(day, mark);
+    return mark;
   };
-  for (const event of await listEventsBetween(db, from, to)) add(event.day, 1, 0);
+  for (const event of await listEventsBetween(db, from, to)) {
+    const mark = markOf(event.day);
+    mark.events += 1;
+    if (!mark.tones.includes(event.tone)) mark.tones.push(event.tone);
+  }
   const tasks = await db.getAllAsync<{ day: DayKey; total: number }>(
     `SELECT due_date AS day, COUNT(*) AS total FROM tasks
      WHERE completed_at IS NULL AND due_date BETWEEN ? AND ? GROUP BY due_date`,
     from,
     to,
   );
-  for (const { day, total } of tasks) add(day, 0, total);
+  for (const { day, total } of tasks) markOf(day).tasks = total;
   return [...marks.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
 }
 
@@ -142,12 +151,13 @@ export async function saveEvent(db: Db, id: number | null, input: EventInput, no
     input.start_time ? input.reminder_minutes : null,
     input.repeat,
     input.repeat ? input.repeat_until : null,
+    input.tone ?? null,
   ];
   if (id === null) {
     const { lastInsertRowId } = await db.runAsync(
       `INSERT INTO events (title, notes, location, color, day, start_time, end_time, reminder_minutes,
-         repeat, repeat_until, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         repeat, repeat_until, tone, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ...values,
       now,
     );
@@ -155,7 +165,7 @@ export async function saveEvent(db: Db, id: number | null, input: EventInput, no
   }
   await db.runAsync(
     `UPDATE events SET title = ?, notes = ?, location = ?, color = ?, day = ?, start_time = ?,
-       end_time = ?, reminder_minutes = ?, repeat = ?, repeat_until = ? WHERE id = ?`,
+       end_time = ?, reminder_minutes = ?, repeat = ?, repeat_until = ?, tone = ? WHERE id = ?`,
     ...values,
     id,
   );

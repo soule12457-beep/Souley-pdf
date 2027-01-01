@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { hapticSelect } from '@/services/haptics';
 import { colors, spacing } from '@/theme';
 
 import { AppText } from './AppText';
@@ -22,7 +23,10 @@ export function Segmented<T extends string | number>({ options, value, onChange 
             accessibilityRole="button"
             accessibilityState={{ selected }}
             hitSlop={{ top: 4, bottom: 4 }}
-            onPress={() => onChange(option.value)}
+            onPress={() => {
+              hapticSelect();
+              onChange(option.value);
+            }}
             style={[styles.segment, selected && styles.segmentSelected]}
           >
             <AppText variant="label" muted={!selected} numberOfLines={1}>
@@ -53,7 +57,10 @@ export function FilterTabs<T extends string>({ options, value, onChange }: Filte
             accessibilityRole="button"
             accessibilityState={{ selected }}
             accessibilityLabel={option.label}
-            onPress={() => onChange(option.value)}
+            onPress={() => {
+              hapticSelect();
+              onChange(option.value);
+            }}
             style={({ pressed }) => [styles.filter, selected && styles.filterSelected, pressed && styles.filterPressed]}
           >
             <AppText

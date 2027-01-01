@@ -7,6 +7,7 @@ import { Appear } from '@/components/Appear';
 import { AppText } from '@/components/AppText';
 import { IconButton } from '@/components/Button';
 import { Chip } from '@/components/Chip';
+import { ColorSheet } from '@/components/ColorGrid';
 import { DateSheet } from '@/components/DateSheet';
 import { Icon } from '@/components/Icon';
 import { showToast } from '@/components/Overlays';
@@ -15,17 +16,19 @@ import { Segmented } from '@/components/Segmented';
 import { OptionSheet } from '@/components/Sheet';
 import { TimeSheet } from '@/components/TimeSheet';
 import { EVENT_REPEAT_OPTIONS, optionOf, repeatFrom } from '@/features/agenda/repeatOptions';
-import { saveEvent, type EventInput } from '@/features/agenda/repository';
+import { listEventsOfDay, saveEvent, type EventInput } from '@/features/agenda/repository';
+import { findOverlaps } from '@/features/organize/engine';
+import { describeOverlaps } from '@/features/organize/text';
 import { listProjects } from '@/features/projects/repository';
 import { getPreferences } from '@/features/settings/preferences';
 import { parseQuickTask, type Detected } from '@/features/tasks/quickParse';
 import { saveTask, type Priority, type TaskInput } from '@/features/tasks/repository';
-import { PRIORITY_OPTIONS, projectOptions } from '@/features/tasks/TaskFields';
+import { DURATION_OPTIONS, PRIORITY_OPTIONS, projectOptions } from '@/features/tasks/TaskFields';
 import { useMutation, useQuery } from '@/hooks/useData';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useToday } from '@/hooks/useToday';
-import { colors, defaultItemColor, fonts, gutter, radius, spacing } from '@/theme';
-import { endAfter, formatDayMedium, toMinutes } from '@/utils/dates';
+import { colors, defaultItemColor, fonts, gutter, radius, spacing, toTone } from '@/theme';
+import { endAfter, formatDayMedium, formatDuration, toMinutes } from '@/utils/dates';
 import { occurrenceFrom, REPEAT_LABELS, repeatLabel, type Repeat } from '@/utils/recurrence';
 
 type Kind = 'task' | 'event';
@@ -34,12 +37,13 @@ const KINDS = [
   { value: 'event', label: 'Événement' },
 ] as const;
 
-type Panel = 'date' | 'time' | 'end' | 'repeat' | 'reminder' | 'priority' | 'project';
+type Panel = 'color' | 'duration' | 'date' | 'time' | 'end' | 'repeat' | 'reminder' | 'priority' | 'project';
 /** Choix faits à la main ; ils passent avant ce qui est reconnu dans le texte. */
-type Manual = Partial<Pick<TaskInput, 'due_date' | 'due_time' | 'reminder_minutes' | 'priority' | 'project_id'>> & {
+type Manual = Partial<Pick<TaskInput, 'due_date' | 'due_time' | 'reminder_minutes' | 'priority' | 'project_id' | 'duration'>> & {
   /** Propres aux événements. */
   end_time?: string | null;
   repeat?: Repeat | null;
+  tone?: string | null;
 };
 
 /** Texte gardé si le panneau est fermé par mégarde avant l'ajout. */
@@ -55,6 +59,8 @@ export default function QuickAddScreen() {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardVisible();
   const today = useToday();
+  // Les raccourcis de l'icône ne connaissent pas la date : ils disent « today ».
+  const givenDay = params.day === 'today' ? today : (params.day ?? null);
   const mutate = useMutation();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const projects = (useQuery(listProjects) ?? []).filter((project) => project.completed_at === null);
@@ -76,11 +82,11 @@ export default function QuickAddScreen() {
   };
   const parsed = parseQuickTask(text, today, isEvent ? new Set([...ignored, 'priority' as const]) : ignored, isEvent);
   const dueTime = manual.due_time !== undefined ? manual.due_time : parsed.time;
-  const defaultDay = noDefaultDay ? null : (params.day ?? null);
+  const defaultDay = noDefaultDay ? null : givenDay;
   const chosenDate =
     manual.due_date !== undefined ? manual.due_date : (parsed.date ?? defaultDay ?? (dueTime ? today : null));
   // Un événement a toujours un jour.
-  const dueDate = chosenDate ?? (isEvent ? (params.day ?? today) : null);
+  const dueDate = chosenDate ?? (isEvent ? (givenDay ?? today) : null);
   const priority: Priority = manual.priority ?? parsed.priority ?? 0;
   const repeat = dueDate ? parsed.repeat : null;
   const reminder = dueDate && dueTime ? (manual.reminder_minutes !== undefined ? manual.reminder_minutes : defaultReminder) : null;
@@ -107,6 +113,7 @@ export default function QuickAddScreen() {
     reminder_minutes: reminder,
     project_id: project?.id ?? null,
     repeat,
+    duration: manual.duration ?? null,
   };
 
   const event: EventInput = {
@@ -120,7 +127,9 @@ export default function QuickAddScreen() {
     reminder_minutes: reminder,
     repeat: eventRepeat,
     repeat_until: null,
+    tone: manual.tone ?? null,
   };
+  const overlaps = findOverlaps(useQuery(listEventsOfDay, event.day) ?? [], event);
 
   const save = async () => {
     if (!canSave) return;
@@ -188,6 +197,11 @@ export default function QuickAddScreen() {
             {"L'heure de fin doit être après l'heure de début."}
           </AppText>
         )}
+        {isEvent && !invalidEnd && overlaps.length > 0 && (
+          <AppText variant="caption" accessibilityLiveRegion="polite" style={styles.warning}>
+            {describeOverlaps(overlaps)}
+          </AppText>
+        )}
         <View style={styles.bar}>
           <ScrollView
             horizontal
@@ -249,6 +263,14 @@ export default function QuickAddScreen() {
                 onClear={eventRepeat ? () => change({ repeat: null }) : undefined}
               />
             )}
+            {isEvent && (
+              <Chip
+                dotColor={manual.tone ?? defaultItemColor}
+                label="Couleur"
+                selected={Boolean(manual.tone)}
+                onPress={() => setPanel('color')}
+              />
+            )}
             {isEvent && <Chip icon="map-pin" label="Lieu et notes" selected={false} onPress={openFullForm} />}
             {!isEvent && repeat && <Chip icon="repeat" label={REPEAT_LABELS[repeat]} selected onPress={() => ignore('repeat')} onClear={() => ignore('repeat')} />}
             {!isEvent && (
@@ -257,6 +279,14 @@ export default function QuickAddScreen() {
                 label={priority === 0 ? 'Priorité' : PRIORITY_OPTIONS[priority].label}
                 selected={priority !== 0}
                 onPress={() => setPanel('priority')}
+              />
+            )}
+            {!isEvent && (
+              <Chip
+                icon="hourglass"
+                label={manual.duration ? formatDuration(manual.duration * 60) : 'Durée'}
+                selected={Boolean(manual.duration)}
+                onPress={() => setPanel('duration')}
               />
             )}
             {!isEvent && (
@@ -284,6 +314,18 @@ export default function QuickAddScreen() {
         </View>
       </Appear>
 
+      <ColorSheet
+        {...sheet('color')}
+        value={manual.tone ?? defaultItemColor}
+        onChange={(color) => change({ tone: toTone(color) })}
+      />
+      <OptionSheet
+        {...sheet('duration')}
+        title="Durée estimée"
+        options={DURATION_OPTIONS}
+        value={manual.duration ?? null}
+        onSelect={(duration) => change({ duration })}
+      />
       <DateSheet {...sheet('date')} value={dueDate} onChange={(due_date) => change({ due_date })} />
       <TimeSheet {...sheet('time')} value={dueTime} onChange={(due_time) => change({ due_time })} />
       <TimeSheet {...sheet('end')} title="Fin" value={endTime} onChange={(end_time) => change({ end_time })} />
@@ -344,6 +386,7 @@ const styles = StyleSheet.create({
   },
   kinds: { paddingHorizontal: spacing.lg },
   invalid: { paddingHorizontal: gutter, color: colors.danger },
+  warning: { paddingHorizontal: gutter, color: colors.warning },
   inputRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: gutter, paddingRight: spacing.sm },
   input: { flex: 1, minHeight: 48, fontFamily: fonts.medium, fontSize: 18, letterSpacing: -0.2, color: colors.text },
   example: { marginTop: -spacing.sm, paddingHorizontal: gutter, color: colors.textFaint },

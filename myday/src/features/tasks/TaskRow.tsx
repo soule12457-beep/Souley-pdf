@@ -12,12 +12,14 @@ import { Icon, type IconName } from '@/components/Icon';
 import { confirmDelete, showToast } from '@/components/Overlays';
 import { ProgressBar } from '@/components/Progress';
 import { useMutation } from '@/hooks/useData';
+import { hapticTick } from '@/services/haptics';
 import { colors, durations, radius, spacing } from '@/theme';
-import { addDays, formatDayShort, type DayKey } from '@/utils/dates';
+import { addDays, formatDayShort, formatDuration, type DayKey } from '@/utils/dates';
 import { REPEAT_LABELS } from '@/utils/recurrence';
 
 import { deleteTask, moveTasks, setTaskDone, type Priority, type Task } from './repository';
 import { SubtaskList } from './SubtaskList';
+import { TaskMenu } from './TaskMenu';
 
 export const PRIORITY_COLORS: Record<Priority, string> = {
   0: colors.borderStrong,
@@ -60,6 +62,8 @@ export function TaskRow({
   // La coche répond tout de suite ; dès que la base a répondu, `task` change et fait foi.
   const [pending, setPending] = useState<{ task: Task; done: boolean } | null>(null);
   const done = pending?.task === task ? pending.done : task.completed_at !== null;
+  // Créé au premier appui long : une longue liste n'en porte pas un par ligne.
+  const [menu, setMenu] = useState<'none' | 'open' | 'closed'>('none');
   const [expanded, setExpanded] = useState(false);
   const hasSubtasks = task.subtasks_total > 0;
   const allDone = task.subtasks_done === task.subtasks_total;
@@ -82,6 +86,7 @@ export function TaskRow({
     });
   };
   const postpone = () => {
+    hapticTick();
     swipeable.current?.close();
     const previous = task.due_date;
     void mutate((db) => moveTasks(db, [task.id], addDays(today, 1))).then((moved) => {
@@ -106,7 +111,8 @@ export function TaskRow({
   const due = [day, time].filter(Boolean).join(', ');
   const hasProject = showProject && task.project_name !== null;
   const flagged = task.priority > 0 && !done;
-  const hasDetails = due !== '' || hasProject || task.repeat !== null || hasSubtasks;
+  const duration = task.duration && !done ? formatDuration(task.duration * 60) : null;
+  const hasDetails = due !== '' || hasProject || task.repeat !== null || hasSubtasks || duration !== null;
   const onlyFlag = flagged && !hasDetails;
   const hasMeta = flagged || hasDetails;
 
@@ -144,7 +150,11 @@ export function TaskRow({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${task.title}${PRIORITY_NAMES[task.priority]}`}
-              accessibilityHint="Ouvre la tâche pour la modifier"
+              accessibilityHint="Ouvre la tâche pour la modifier. Maintiens pour plus d'actions."
+              onLongPress={() => {
+                hapticTick();
+                setMenu('open');
+              }}
               onPress={() => router.push({ pathname: '/task-form', params: { id: task.id } })}
               style={({ pressed }) => [styles.content, pressed && styles.pressed]}
             >
@@ -166,6 +176,11 @@ export function TaskRow({
                   {due !== '' && (
                     <AppText variant="caption" muted tabular style={late && styles.late}>
                       {due}
+                    </AppText>
+                  )}
+                  {duration && (
+                    <AppText variant="caption" muted tabular>
+                      {duration}
                     </AppText>
                   )}
                   {task.repeat && (
@@ -222,6 +237,15 @@ export function TaskRow({
           </View>
         )}
       </CardRow>
+      {menu !== 'none' && (
+        <TaskMenu
+          task={task}
+          today={today}
+          visible={menu === 'open'}
+          onClose={() => setMenu('closed')}
+          onDelete={remove}
+        />
+      )}
     </Animated.View>
   );
 }

@@ -11,6 +11,7 @@ import type { AgendaEvent } from './repository';
 /** Événement en cours ou prochain événement de la journée, avec le temps restant. */
 export function NextEventBanner({ event, minute }: { event: AgendaEvent; minute: string }) {
   const router = useRouter();
+  const tone = eventTone(event.tone);
   const now = toMinutes(minute);
   const start = toMinutes(event.start_time ?? minute);
   const when =
@@ -22,8 +23,8 @@ export function NextEventBanner({ event, minute }: { event: AgendaEvent; minute:
       accessibilityRole="button"
       accessibilityLabel={`${when} : ${event.title}`}
       onPress={() => router.push(eventHref(event))}
-      style={({ pressed }) => [styles.root, pressed && styles.pressed]}>
-      <View style={styles.bar} />
+      style={({ pressed }) => [styles.root, { backgroundColor: tone.soft }, pressed && styles.pressed]}>
+      <View style={[styles.bar, { backgroundColor: tone.main }]} />
       <View style={styles.text}>
         <AppText variant="caption" tabular style={{ color: colors.textMuted }}>
           {when}
@@ -47,9 +48,8 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     padding: 14,
     borderRadius: radius.lg,
-    backgroundColor: eventTone.soft,
   },
   pressed: { opacity: 0.75 },
-  bar: { width: 4, borderRadius: radius.full, backgroundColor: eventTone.main },
+  bar: { width: 4, borderRadius: radius.full },
   text: { flex: 1, gap: 2 },
 });

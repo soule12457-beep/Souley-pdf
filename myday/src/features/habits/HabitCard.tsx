@@ -5,6 +5,7 @@ import { AppText } from '@/components/AppText';
 import { Card } from '@/components/Card';
 import { Icon } from '@/components/Icon';
 import { useMutation } from '@/hooks/useData';
+import { hapticTick } from '@/services/haptics';
 import { colors, radius, spacing, tint } from '@/theme';
 import { formatDayLong, plural, WEEKDAY_INITIALS, weekDays, type DayKey } from '@/utils/dates';
 
@@ -21,7 +22,10 @@ interface HabitProps {
 
 function useToggle(habit: HabitProgress) {
   const mutate = useMutation();
-  return (day: DayKey) => void mutate((db) => setHabitDone(db, habit.id, day, !habit.doneDays.has(day)));
+  return (day: DayKey) => {
+    hapticTick();
+    void mutate((db) => setHabitDone(db, habit.id, day, !habit.doneDays.has(day)));
+  };
 }
 
 /** Une habitude et sa semaine, du lundi au dimanche. Les jours à venir ne se cochent pas encore. */

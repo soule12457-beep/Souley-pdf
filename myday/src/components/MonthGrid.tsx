@@ -100,11 +100,15 @@ export function MonthGrid({
   );
 }
 
-/** Point plein : événement. Point creux : tâche à faire. */
+const MAX_DOTS = 3;
+
+/** Points pleins : couleurs des événements. Point creux : tâche à faire. */
 export function DayDots({ mark }: { mark?: DayMarks }) {
   return (
     <View style={styles.dots}>
-      {!!mark?.events && <View style={styles.eventDot} />}
+      {mark?.tones.slice(0, MAX_DOTS).map((tone) => (
+        <View key={tone} style={[styles.eventDot, { backgroundColor: eventTone(tone).main }]} />
+      ))}
       {!!mark?.tasks && <View style={styles.taskDot} />}
     </View>
   );
@@ -120,6 +124,6 @@ const styles = StyleSheet.create({
   selected: { backgroundColor: colors.accentFill },
   outside: { opacity: 0.4 },
   dots: { height: 6, flexDirection: 'row', alignItems: 'center', gap: 3 },
-  eventDot: { width: 5, height: 5, borderRadius: radius.full, backgroundColor: eventTone.main },
+  eventDot: { width: 5, height: 5, borderRadius: radius.full },
   taskDot: { width: 5, height: 5, borderRadius: radius.full, borderWidth: 1, borderColor: colors.textMuted },
 });

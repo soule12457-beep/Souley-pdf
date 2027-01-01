@@ -48,14 +48,29 @@ export const touchTarget = 48;
 
 export const durations = { fast: 140, normal: 220 } as const;
 
-/** Couleurs des projets et habitudes (palette vérifiée pour le daltonisme sur fond sombre). */
+/**
+ * Couleurs des projets, habitudes et événements : lisibles sur le fond sombre comme sous une coche blanche.
+ * Les valeurs sont enregistrées dans la base ; en retirer une laisserait des éléments sans couleur cochée.
+ */
 export const itemColors = [
   { value: '#9887EF', label: 'Violet' },
-  { value: '#E76624', label: 'Orange' },
-  { value: '#00A888', label: 'Turquoise' },
-  { value: '#D28E05', label: 'Ambre' },
-  { value: '#E24D8B', label: 'Rose' },
+  { value: '#5B72F2', label: 'Indigo' },
   { value: '#338CED', label: 'Bleu' },
+  { value: '#1E9CC0', label: 'Ciel' },
+  { value: '#00A888', label: 'Turquoise' },
+  { value: '#3D9F4B', label: 'Vert' },
+  { value: '#8C962A', label: 'Olive' },
+  { value: '#D28E05', label: 'Ambre' },
+  { value: '#E76624', label: 'Orange' },
+  { value: '#EE7F73', label: 'Corail' },
+  { value: '#DB4040', label: 'Rouge' },
+  { value: '#B5476A', label: 'Framboise' },
+  { value: '#E24D8B', label: 'Rose' },
+  { value: '#C44FD0', label: 'Magenta' },
+  { value: '#9652D0', label: 'Prune' },
+  { value: '#A8764A', label: 'Brun' },
+  { value: '#6383B5', label: 'Ardoise' },
+  { value: '#8A8C94', label: 'Gris' },
 ] as const;
 
 export const defaultItemColor = itemColors[0].value;
@@ -66,12 +81,21 @@ export const tint = (hex: string, opacity: number) =>
     .toString(16)
     .padStart(2, '0')}`;
 
-/** Identité des événements, la même sur tous les écrans : l'accent du thème, atténué pour les fonds. */
-export const eventTone = {
-  /** Barres, repères et icônes. */
-  main: colors.accent,
-  /** Fond des grandes cartes. */
-  soft: tint(colors.accent, 0.14),
-  /** Fond des blocs de l'agenda. */
-  fill: tint(colors.accent, 0.24),
-} as const;
+/** Couleur à enregistrer pour un événement : le violet reste l'accent du thème. */
+export const toTone = (color: string) => (color === defaultItemColor ? null : color);
+
+/**
+ * Couleurs d'un événement, les mêmes sur tous les écrans : l'accent du thème, ou celle que l'utilisateur
+ * a choisie (`tone`), atténuée pour les fonds.
+ */
+export function eventTone(tone: string | null) {
+  const main = tone ?? colors.accent;
+  return {
+    /** Barres, repères et icônes. */
+    main,
+    /** Fond des grandes cartes. */
+    soft: tint(main, 0.14),
+    /** Fond des blocs de l'agenda. */
+    fill: tint(main, 0.24),
+  };
+}

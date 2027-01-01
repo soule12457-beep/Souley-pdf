@@ -8,6 +8,7 @@ import { Card, placeOf } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon, type IconName } from '@/components/Icon';
 import { ListRow, RowGroup } from '@/components/ListRow';
+import { Loading } from '@/components/Loading';
 import { showToast } from '@/components/Overlays';
 import { SectionTitle, TabScreen } from '@/components/Screen';
 import { OptionSheet, type Option } from '@/components/Sheet';
@@ -19,6 +20,8 @@ import { WeekCard } from '@/features/day/WeekCard';
 import { getFocusSeconds, getStoredTimer } from '@/features/focus/repository';
 import { HabitBubble } from '@/features/habits/HabitCard';
 import { listHabits } from '@/features/habits/repository';
+import { describe, findConflicts } from '@/features/organize/engine';
+import { getOrganization } from '@/features/organize/repository';
 import { listProjects } from '@/features/projects/repository';
 import { getPreferences } from '@/features/settings/preferences';
 import { getStats } from '@/features/stats/repository';
@@ -53,6 +56,7 @@ export default function HomeScreen() {
   const projects = useQuery(listProjects);
   const week = useQuery(getStats, addDays(startOfWeek(today), 6), 7);
   const preferences = useQuery(getPreferences);
+  const organization = useQuery(getOrganization, today, minute);
 
   const create = (kind: Creation) => {
     if (kind === 'task') router.push({ pathname: '/quick-add', params: { day: today } });
@@ -72,11 +76,15 @@ export default function HomeScreen() {
     fab: { label: 'Créer', onPress: () => setCreating(true) },
   };
   if (!tasks || !events || !habits || !projects || !week || !preferences || nextEvent === undefined || focusSeconds === undefined) {
-    return <TabScreen {...frame}>{null}</TabScreen>;
+    return <TabScreen {...frame}><Loading /></TabScreen>;
   }
 
   const late = tasks.filter((task) => task.completed_at === null && task.due_date !== null && task.due_date < today);
-  const dayTasks = tasks.filter((task) => !late.includes(task));
+  // Les plus importantes sont montrées à part : elles ne se perdent plus en bas du programme.
+  const important = tasks.filter((task) => task.completed_at === null && task.priority === 2 && !late.includes(task));
+  const dayTasks = tasks.filter((task) => !late.includes(task) && !important.includes(task));
+  const inConflict = new Set(findConflicts(events).flat());
+  const proposals = preferences.homeOrganize && organization ? describe(organization) : '';
   const dayHabits = habits.filter((habit) => habit.scheduledToday);
   const tasksDone = tasks.filter((task) => task.completed_at !== null).length;
   const habitsDone = dayHabits.filter((habit) => habit.doneToday).length;
@@ -174,6 +182,24 @@ export default function HomeScreen() {
           nextEvent?.day === today && nextEvent.start_time && <NextEventBanner event={nextEvent} minute={minute} />
         )}
 
+        {proposals !== '' && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Organiser ma journée : ${proposals}`}
+            onPress={() => router.push('/organize')}
+            style={({ pressed }) => [styles.organize, pressed && styles.pressed]}
+          >
+            <Icon name="calendar-check" size={20} color={colors.accent} />
+            <View style={styles.flex}>
+              <AppText>Organiser ma journée</AppText>
+              <AppText variant="caption" muted tabular>
+                {proposals}
+              </AppText>
+            </View>
+            <Icon name="chevron-right" size={18} color={colors.textFaint} />
+          </Pressable>
+        )}
+
         {late.length > 0 && (
           <>
             <SectionTitle
@@ -188,12 +214,21 @@ export default function HomeScreen() {
           </>
         )}
 
+        {important.length > 0 && (
+          <>
+            <SectionTitle title="Important" detail={String(important.length)} />
+            {important.map((task, index) => (
+              <TaskRow key={task.id} task={task} today={today} place={placeOf(index, important.length)} />
+            ))}
+          </>
+        )}
+
         {program.length > 0 ? (
           <>
             <SectionTitle title="Programme" detail={String(program.length)} />
             {program.map(({ key, event, task }, index) =>
               event ? (
-                <EventRow key={key} event={event} past={isPast(event)} place={placeOf(index, program.length)} />
+                <EventRow key={key} event={event} past={isPast(event)} conflict={inConflict.has(event)} place={placeOf(index, program.length)} />
               ) : (
                 <TaskRow
                   key={key}
@@ -207,7 +242,7 @@ export default function HomeScreen() {
             )}
           </>
         ) : (
-          late.length === 0 && (
+          late.length === 0 && important.length === 0 && (
             <EmptyState
               icon="sun"
               title="Ta journée est libre"
@@ -303,6 +338,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     borderRadius: radius.xl,
     backgroundColor: colors.accentSoft,
+  },
+  organize: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    backgroundColor: colors.card,
   },
   pressed: { opacity: 0.75 },
   habitsCard: { paddingHorizontal: 0, paddingVertical: spacing.md },

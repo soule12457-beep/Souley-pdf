@@ -103,7 +103,7 @@ export default function SearchScreen() {
           return (
             <ListRow
               icon={item.kind === 'task' && item.done ? 'circle-check' : kind.icon}
-              iconColor={item.kind === 'event' ? eventTone.main : (item.color ?? undefined)}
+              iconColor={item.kind === 'event' ? eventTone(item.color).main : (item.color ?? undefined)}
               label={item.title}
               detail={[kind.label, item.done ? 'terminé' : null, item.detail && formatDayMedium(item.detail, today)]
                 .filter(Boolean)

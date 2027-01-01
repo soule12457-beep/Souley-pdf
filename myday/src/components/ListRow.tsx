@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 
+import { hapticSelect } from '@/services/haptics';
 import { colors, radius, spacing } from '@/theme';
 
 import { AppText } from './AppText';
@@ -53,6 +54,8 @@ interface PropertyRowProps {
   value: string | null;
   placeholder?: string;
   valueColor?: string;
+  /** Pastille à la place de l'icône, pour une couleur. */
+  dotColor?: string;
   onPress: () => void;
   onClear?: () => void;
 }
@@ -64,6 +67,7 @@ export function PropertyRow({
   value,
   placeholder = 'Aucun',
   valueColor = colors.accent,
+  dotColor,
   onPress,
   onClear,
 }: PropertyRowProps) {
@@ -76,7 +80,11 @@ export function PropertyRow({
         onPress={onPress}
         style={({ pressed }) => [styles.propertyMain, clearable && styles.withClear, pressed && styles.pressed]}
       >
-        <Icon name={icon} size={19} color={value ? colors.text : colors.textFaint} />
+        {dotColor ? (
+          <View style={[styles.dot, { backgroundColor: dotColor }]} />
+        ) : (
+          <Icon name={icon} size={19} color={value ? colors.text : colors.textFaint} />
+        )}
         <AppText>{label}</AppText>
         <AppText
           variant="label"
@@ -106,7 +114,10 @@ export function SwitchRow({ icon, label, detail, value, onChange }: SwitchRowPro
       accessibilityRole="switch"
       accessibilityLabel={label}
       aria-checked={value}
-      onPress={() => onChange(!value)}
+      onPress={() => {
+        hapticSelect();
+        onChange(!value);
+      }}
       style={({ pressed }) => [styles.switchRow, pressed && styles.pressed]}
     >
       <Icon name={icon} size={19} color={value ? colors.text : colors.textFaint} />
@@ -166,6 +177,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
   },
+  dot: { width: 19, height: 19, borderRadius: radius.full },
   withClear: { paddingRight: 0 },
   value: { flex: 1, textAlign: 'right' },
 });

@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { hapticSelect } from '@/services/haptics';
 import { colors, gutter, radius } from '@/theme';
 import { WEEKDAY_INITIALS, WEEKDAY_NAMES } from '@/utils/dates';
 
@@ -26,7 +27,10 @@ export function WeekdayPicker({ value, onChange, color = colors.accentFill }: We
             accessibilityRole="checkbox"
             aria-checked={active}
             accessibilityLabel={WEEKDAY_NAMES[index]}
-            onPress={() => toggle(index)}
+            onPress={() => {
+              hapticSelect();
+              toggle(index);
+            }}
             style={[styles.day, active && { backgroundColor: color }]}>
             <AppText variant="label" style={{ color: active ? colors.onAccent : colors.textFaint }}>
               {initial}

@@ -107,6 +107,13 @@ const migrations: string[] = [
   // 2.5 : `events.repeat` accepte des jours choisis ('days:1010000'). La structure ne change pas, mais le
   // nouveau numéro empêche une version plus ancienne de restaurer une sauvegarde qu'elle ne saurait pas lire.
   'SELECT 1;',
+
+  // 2.6 : couleur choisie pour un événement (NULL : l'accent du thème) et durée estimée d'une tâche, en minutes.
+  // L'ancienne colonne `events.color` n'est plus montrée depuis la 2.5 : elle reste intacte.
+  `
+  ALTER TABLE events ADD COLUMN tone TEXT;
+  ALTER TABLE tasks ADD COLUMN duration INTEGER;
+  `,
 ];
 
 /** Version actuelle de la structure, inscrite dans les sauvegardes. */

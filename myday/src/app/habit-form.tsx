@@ -1,20 +1,20 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ColorField, FieldTitle, FormScreen, Hint, TitleField } from '@/components/Form';
-import { Icon } from '@/components/Icon';
 import { PropertyRow, RowGroup } from '@/components/ListRow';
 import { NotFound } from '@/components/NotFound';
 import { confirmDelete } from '@/components/Overlays';
 import { askForReminders } from '@/components/ReminderField';
 import { TimeSheet } from '@/components/TimeSheet';
 import { WeekdayPicker } from '@/components/WeekdayPicker';
-import { HABIT_ICONS } from '@/features/habits/icons';
+import { IconPicker } from '@/features/habits/IconPicker';
+import { DEFAULT_HABIT_ICON } from '@/features/habits/icons';
 import { deleteHabit, getHabit, saveHabit, type HabitInput } from '@/features/habits/repository';
 import { useQuery } from '@/hooks/useData';
 import { useFormActions } from '@/hooks/useFormActions';
-import { colors, defaultItemColor, gutter, radius, tint } from '@/theme';
+import { defaultItemColor } from '@/theme';
 import { toDayKey } from '@/utils/dates';
 
 export default function HabitFormScreen() {
@@ -26,7 +26,7 @@ export default function HabitFormScreen() {
   if (id !== null && habit === null) return <NotFound />;
   const initial: HabitInput = habit ?? {
     name: '',
-    icon: HABIT_ICONS[0].name,
+    icon: DEFAULT_HABIT_ICON,
     color: defaultItemColor,
     weekdays: '1111111',
     reminder_time: null,
@@ -87,24 +87,7 @@ function HabitForm({ id, initial }: { id: number | null; initial: HabitInput }) 
       </RowGroup>
       <View>
         <FieldTitle>Icône</FieldTitle>
-        <View style={styles.icons}>
-          {HABIT_ICONS.map((icon) => {
-            const active = form.icon === icon.name;
-            return (
-              <Pressable
-                key={icon.name}
-                accessibilityRole="radio"
-                aria-checked={active}
-                accessibilityLabel={icon.label}
-                onPress={() => update({ icon: icon.name })}
-                style={styles.iconCell}>
-                <View style={[styles.icon, active && { backgroundColor: tint(form.color, 0.2) }]}>
-                  <Icon name={icon.icon} size={21} color={active ? form.color : colors.textMuted} />
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
+        <IconPicker value={form.icon} color={form.color} onChange={(icon) => update({ icon })} />
       </View>
       <ColorField value={form.color} onChange={(color) => update({ color })} />
       <TimeSheet
@@ -120,15 +103,3 @@ function HabitForm({ id, initial }: { id: number | null; initial: HabitInput }) 
     </FormScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  icons: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: gutter - 4 },
-  iconCell: { width: `${100 / 6}%`, padding: 4 },
-  icon: {
-    height: 46,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md,
-    backgroundColor: colors.card,
-  },
-});

@@ -19,7 +19,10 @@ class LiveTimerModule : Module() {
     Name("LiveTimer")
     Events("onChange")
 
-    OnCreate { LiveTimer.onChange = { sendEvent("onChange") } }
+    OnCreate {
+      LiveTimer.onChange = { sendEvent("onChange") }
+      AppShortcuts.publish(context)
+    }
     OnDestroy { LiveTimer.onChange = null }
     OnActivityEntersForeground { LiveTimer.enterApp(context) }
     OnActivityEntersBackground { LiveTimer.leaveApp(context) }

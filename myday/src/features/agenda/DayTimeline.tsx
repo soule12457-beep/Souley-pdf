@@ -13,7 +13,7 @@ import { fromMinutes, toMinutes, type DayKey } from '@/utils/dates';
 
 import { DragPreview, DraggableEvent, useDragGrid, type OnMove } from './EventDrag';
 import { eventHref, formatEventTime } from './EventRow';
-import { layoutDay } from './layout';
+import { layoutDay, taskEnd } from './layout';
 import type { AgendaEvent } from './repository';
 
 const HOUR_HEIGHT = 60;
@@ -21,7 +21,7 @@ const LABEL_WIDTH = 56;
 const TOP = 10;
 const HOURS = Array.from({ length: 24 }, (_, index) => index);
 
-type Item = ({ kind: 'event' } & AgendaEvent) | ({ kind: 'task'; start_time: string | null; end_time: null } & Task);
+type Item = ({ kind: 'event' } & AgendaEvent) | ({ kind: 'task'; start_time: string | null; end_time: string | null } & Task);
 
 interface DayTimelineProps {
   day: DayKey;
@@ -39,7 +39,7 @@ export function DayTimeline({ day, today, events, tasks, onMove }: DayTimelinePr
   const now = toMinutes(useMinute());
   const items: Item[] = [
     ...events.map((event) => ({ kind: 'event' as const, ...event })),
-    ...tasks.map((task) => ({ kind: 'task' as const, ...task, start_time: task.due_time, end_time: null })),
+    ...tasks.map((task) => ({ kind: 'task' as const, ...task, start_time: task.due_time, end_time: taskEnd(task) })),
   ];
   const slots = layoutDay(items);
   const untimed = items.filter((item) => !item.start_time);
@@ -66,7 +66,7 @@ export function DayTimeline({ day, today, events, tasks, onMove }: DayTimelinePr
                 accessibilityRole="button"
                 accessibilityLabel={`${item.title}, sans heure`}
                 onPress={() => router.push(item.kind === 'event' ? eventHref(item) : taskHref(item))}
-                style={[styles.untimedItem, item.kind === 'event' && styles.eventFill]}>
+                style={[styles.untimedItem, item.kind === 'event' && { backgroundColor: eventTone(item.tone).fill }]}>
                 {item.kind === 'task' && <TaskIcon task={item} />}
                 <AppText variant="caption" numberOfLines={1} style={isDone(item) && styles.done}>
                   {item.title}
@@ -103,8 +103,8 @@ export function DayTimeline({ day, today, events, tasks, onMove }: DayTimelinePr
               } as const;
               const content = (
                 <View style={[styles.slot, compact && styles.slotCompact]}>
-                  <View style={[styles.slotFill, item.kind === 'event' ? styles.eventFill : styles.taskFill]} />
-                  {item.kind === 'event' ? <View style={styles.slotBar} /> : <TaskIcon task={item} />}
+                  <View style={[styles.slotFill, item.kind === 'event' ? { backgroundColor: eventTone(item.tone).fill } : styles.taskFill]} />
+                  {item.kind === 'event' ? <View style={[styles.slotBar, { backgroundColor: eventTone(item.tone).main }]} /> : <TaskIcon task={item} />}
                   <View style={styles.slotText}>
                     <AppText variant="label" numberOfLines={compact ? 1 : 2} style={isDone(item) && styles.done}>
                       {item.title}
@@ -191,9 +191,8 @@ const styles = StyleSheet.create({
   slotCompact: { alignItems: 'center', paddingVertical: 0 },
   slotPressed: { opacity: 0.7 },
   slotFill: { ...StyleSheet.absoluteFill, right: 3, borderRadius: 10 },
-  eventFill: { backgroundColor: eventTone.fill },
   taskFill: { backgroundColor: colors.cardRaised },
-  slotBar: { alignSelf: 'stretch', width: 3, borderRadius: radius.full, backgroundColor: eventTone.main },
+  slotBar: { alignSelf: 'stretch', width: 3, borderRadius: radius.full },
   slotText: { flex: 1 },
   done: { color: colors.textFaint, textDecorationLine: 'line-through' },
   now: { position: 'absolute', left: LABEL_WIDTH - 4, right: 0, flexDirection: 'row', alignItems: 'center' },

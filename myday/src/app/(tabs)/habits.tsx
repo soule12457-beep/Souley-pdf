@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { HeroSurface } from '@/components/HeroSurface';
 import { ProgressRing } from '@/components/Progress';
 import { SectionTitle, TabScreen } from '@/components/Screen';
+import { Loading } from '@/components/Loading';
 import { HabitCard } from '@/features/habits/HabitCard';
 import { listHabits } from '@/features/habits/repository';
 import { useQuery } from '@/hooks/useData';
@@ -25,6 +26,7 @@ export default function HabitsScreen() {
 
   return (
     <TabScreen title="Habitudes" fab={{ label: 'Ajouter une habitude', onPress: addHabit }}>
+      {!habits && <Loading />}
       {habits?.length === 0 && (
         <EmptyState
           icon="repeat"
