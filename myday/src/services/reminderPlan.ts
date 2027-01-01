@@ -1,12 +1,25 @@
 import type { Db } from '@/database/types';
 import { listEventsBetween } from '@/features/agenda/repository';
-import { addDays, fromDayKey, toDayKey, weekdayIndex } from '@/utils/dates';
+import { isScheduled } from '@/features/habits/streak';
+import { getPreferences } from '@/features/settings/preferences';
+import { addDays, fromDayKey, plural, toDayKey, weekdayIndex, type DayKey } from '@/utils/dates';
+
+import { getSnoozed } from './snooze';
+
+/** Ce que la notification concerne, pour ses boutons « Terminer » et « Dans 10 min ». */
+export interface ReminderTarget {
+  kind: 'task' | 'event' | 'habit';
+  id: number;
+  /** Identifie le rappel : une série d'événements en a un par jour. */
+  key: string;
+}
 
 export interface PlannedReminder {
   id: string;
   title: string;
   body: string;
   url: string;
+  target?: ReminderTarget;
   trigger: { kind: 'date'; at: number } | { kind: 'weekly'; weekday: number; hour: number; minute: number };
 }
 
@@ -24,6 +37,7 @@ const MAX_DATED_REMINDERS = 200;
 const REPEAT_DAYS = 60;
 
 interface DatedRow {
+  id: number;
   /** Partie unique de l'identifiant de la notification. */
   key: string;
   params: string;
@@ -38,6 +52,7 @@ function datedReminder(kind: 'task' | 'event', row: DatedRow): PlannedReminder &
   const when = toDayKey(new Date(at)) === row.day ? `à ${row.time}` : `demain à ${row.time}`;
   return {
     id: `myday-${kind}-${row.key}`,
+    target: { kind, id: row.id, key: `${kind}-${row.key}` },
     title: row.title,
     body: kind === 'task' ? `Tâche prévue ${when}` : `Événement ${when}`,
     url: `/${kind}-form?${row.params}`,
@@ -52,17 +67,20 @@ function datedReminder(kind: 'task' | 'event', row: DatedRow): PlannedReminder &
  */
 export async function planReminders(db: Db, now: number): Promise<PlannedReminder[]> {
   const today = toDayKey(new Date(now));
-  const tasks = await db.getAllAsync<Omit<DatedRow, 'key' | 'params'> & { id: number }>(
+  const preferences = await getPreferences(db);
+  const snoozed = await getSnoozed(db);
+  const tasks = !preferences.notifyTasks ? [] : await db.getAllAsync<Omit<DatedRow, 'key' | 'params'>>(
     `SELECT id, title, due_date AS day, due_time AS time, reminder_minutes FROM tasks
      WHERE completed_at IS NULL AND due_date >= ? AND due_time IS NOT NULL AND reminder_minutes IS NOT NULL`,
     today,
   );
-  const singles = await db.getAllAsync<Omit<DatedRow, 'key' | 'params'> & { id: number }>(
+  const singles = !preferences.notifyEvents ? [] : await db.getAllAsync<Omit<DatedRow, 'key' | 'params'>>(
     `SELECT id, title, day, start_time AS time, reminder_minutes FROM events
      WHERE repeat IS NULL AND day >= ? AND start_time IS NOT NULL AND reminder_minutes IS NOT NULL`,
     today,
   );
-  const repeated = (await listEventsBetween(db, today, addDays(today, REPEAT_DAYS))).flatMap((event) =>
+  const upcoming = preferences.notifyEvents ? await listEventsBetween(db, today, addDays(today, REPEAT_DAYS)) : [];
+  const repeated = upcoming.flatMap((event) =>
     event.repeat && event.start_time && event.reminder_minutes !== null
       ? [{ ...event, time: event.start_time, reminder_minutes: event.reminder_minutes }]
       : [],
@@ -74,12 +92,19 @@ export async function planReminders(db: Db, now: number): Promise<PlannedReminde
       datedReminder('event', { ...row, key: `${row.id}-${row.day}`, params: `id=${row.id}&day=${row.day}` }),
     ),
   ]
+    .flatMap((reminder) => {
+      // Un rappel reporté s'ajoute au rappel normal, tant que l'élément existe et n'est pas terminé.
+      const at = snoozed[reminder.target!.key];
+      if (at === undefined) return [reminder];
+      const again = { ...reminder, id: reminder.id.replace('myday-', 'myday-snooze-'), at };
+      return [reminder, { ...again, trigger: { kind: 'date' as const, at } }];
+    })
     .filter((reminder) => reminder.at > now)
     .sort((a, b) => a.at - b.at)
     .slice(0, MAX_DATED_REMINDERS)
     .map(({ at: _at, ...reminder }) => reminder);
 
-  const habits = await db.getAllAsync<{
+  const habits = !preferences.notifyHabits ? [] : await db.getAllAsync<{
     id: number; name: string; weekdays: string; reminder_time: string; done_today: number;
   }>(
     `SELECT id, name, weekdays, reminder_time,
@@ -101,6 +126,7 @@ export async function planReminders(db: Db, now: number): Promise<PlannedReminde
               title: habit.name,
               body: "C'est le moment de ton habitude.",
               url: `/habit/${habit.id}`,
+              target: { kind: 'habit', id: habit.id, key: `habit-${habit.id}` },
               // Expo compte les jours de 1 (dimanche) à 7 (samedi) ; nous de 0 (lundi) à 6 (dimanche).
               trigger:
                 silenced && index === todayIndex
@@ -112,5 +138,60 @@ export async function planReminders(db: Db, now: number): Promise<PlannedReminde
     );
   });
 
-  return [...dated, ...weekly];
+  return [...dated, ...weekly, ...(await planSummaries(db, now, preferences))];
+}
+
+/** Les résumés sont préparés pour une semaine ; ils s'arrêtent si l'application n'est plus ouverte. */
+const SUMMARY_DAYS = 7;
+
+const join = (parts: string[]) =>
+  parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} et ${parts.at(-1)}`;
+
+/**
+ * Programme du matin et bilan du soir. Les données ne changent que dans l'application, qui recalcule
+ * ce plan à chaque modification : les nombres annoncés sont donc toujours exacts. Un jour vide reste silencieux.
+ */
+async function planSummaries(
+  db: Db,
+  now: number,
+  { morning, evening }: { morning: string | null; evening: string | null },
+): Promise<PlannedReminder[]> {
+  if (!morning && !evening) return [];
+  const today = toDayKey(new Date(now));
+  const last = addDays(today, SUMMARY_DAYS - 1);
+  const tasks = await db.getAllAsync<{ day: DayKey }>(
+    'SELECT due_date AS day FROM tasks WHERE completed_at IS NULL AND due_date <= ?',
+    last,
+  );
+  const events = await listEventsBetween(db, today, last);
+  const habits = await db.getAllAsync<{ id: number; weekdays: string }>('SELECT id, weekdays FROM habits');
+  const logs = await db.getAllAsync<{ habit_id: number; day: DayKey }>(
+    'SELECT habit_id, day FROM habit_logs WHERE day >= ?',
+    today,
+  );
+  const done = new Set(logs.map((log) => `${log.habit_id}|${log.day}`));
+
+  return Array.from({ length: SUMMARY_DAYS }, (_, index) => addDays(today, index)).flatMap((day) => {
+    const late = tasks.filter((task) => task.day < day).length;
+    const open = late + tasks.filter((task) => task.day === day).length;
+    const habitsLeft = habits.filter(
+      (habit) => isScheduled(habit.weekdays, day) && !done.has(`${habit.id}|${day}`),
+    ).length;
+    const eventCount = events.filter((event) => event.day === day).length;
+    const taskText = open > 0 ? [plural(open, 'tâche') + (late > 0 ? ` (dont ${late} en retard)` : '')] : [];
+    const habitText = habitsLeft > 0 ? [plural(habitsLeft, 'habitude')] : [];
+    const summary = (kind: string, time: string | null, title: string, parts: string[]): PlannedReminder[] => {
+      const at = time ? fromDayKey(day, time).getTime() : 0;
+      if (at <= now || parts.length === 0) return [];
+      return [{ id: `myday-${kind}-${day}`, title, body: `${join(parts)}.`, url: '/', trigger: { kind: 'date', at } }];
+    };
+    return [
+      ...summary('matin', morning, 'Ton programme du jour', [
+        ...taskText,
+        ...(eventCount > 0 ? [plural(eventCount, 'événement')] : []),
+        ...habitText,
+      ]),
+      ...summary('soir', evening, "Ce qu'il reste aujourd'hui", [...taskText, ...habitText]),
+    ];
+  });
 }

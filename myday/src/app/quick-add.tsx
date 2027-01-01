@@ -14,6 +14,7 @@ import { askForReminders, REMINDER_OPTIONS, reminderLabel } from '@/components/R
 import { OptionSheet } from '@/components/Sheet';
 import { TimeSheet } from '@/components/TimeSheet';
 import { listProjects } from '@/features/projects/repository';
+import { getPreferences } from '@/features/settings/preferences';
 import { parseQuickTask, type Detected } from '@/features/tasks/quickParse';
 import { saveTask, type Priority, type TaskInput } from '@/features/tasks/repository';
 import { PRIORITY_OPTIONS, projectOptions } from '@/features/tasks/TaskFields';
@@ -44,6 +45,7 @@ export default function QuickAddScreen() {
   const mutate = useMutation();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const projects = (useQuery(listProjects) ?? []).filter((project) => project.completed_at === null);
+  const defaultReminder = useQuery(getPreferences)?.defaultReminder ?? null;
   const defaults: Manual = { project_id: params.projectId ? Number(params.projectId) : null };
   const [text, setText] = useState(() => unsavedText);
   const [manual, setManual] = useState<Manual>(defaults);
@@ -63,7 +65,7 @@ export default function QuickAddScreen() {
     manual.due_date !== undefined ? manual.due_date : (parsed.date ?? defaultDay ?? (dueTime ? today : null));
   const priority: Priority = manual.priority ?? parsed.priority ?? 0;
   const repeat = dueDate ? parsed.repeat : null;
-  const reminder = dueDate && dueTime ? (manual.reminder_minutes ?? null) : null;
+  const reminder = dueDate && dueTime ? (manual.reminder_minutes !== undefined ? manual.reminder_minutes : defaultReminder) : null;
   const project = projects.find((item) => item.id === manual.project_id);
   const canSave = !busy && parsed.title !== '';
 

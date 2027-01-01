@@ -5,22 +5,29 @@ import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-san
 import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/700Bold';
 import { useFonts } from 'expo-font';
 import * as Notifications from 'expo-notifications';
-import { DarkTheme, router, Stack, ThemeProvider, type ErrorBoundaryProps, type Href } from 'expo-router';
+import {
+  DarkTheme, router, Stack, ThemeProvider, usePathname, type ErrorBoundaryProps, type Href,
+} from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { iconFont } from '@/components/Icon';
-import { Overlays } from '@/components/Overlays';
+import { Overlays, showToast } from '@/components/Overlays';
 import { migrate } from '@/database/migrations';
 import { useFocusEngine } from '@/features/focus/useFocusEngine';
+import { getPreferences } from '@/features/settings/preferences';
+import { useAutoBackup } from '@/hooks/useAutoBackup';
+import { useMutation, useQuery } from '@/hooks/useData';
+import { setHapticsEnabled } from '@/services/haptics';
 import { applyLiveChange } from '@/services/liveTimer';
-import { setupNotifications, syncReminders } from '@/services/notifications';
+import { DONE_ACTION, setupNotifications, SNOOZE_ACTION, syncReminders } from '@/services/notifications';
+import { applyReminderAction, isReminderTarget } from '@/services/reminderActions';
 import { colors, fonts, spacing } from '@/theme';
 
 /** Une pause faite depuis la notification, application fermée, est enregistrée avant toute lecture du minuteur. */
@@ -43,15 +50,31 @@ const theme = {
   },
 };
 
-/** Ouvre l'écran concerné quand l'utilisateur touche une notification. */
-function useNotificationNavigation() {
+/** Ouvre l'écran concerné quand l'utilisateur touche un rappel, ou applique le bouton choisi. */
+function useNotificationResponses() {
+  const mutate = useMutation();
+  // Gardée à part : l'écoute ne doit être installée qu'une fois.
+  const apply = useRef(mutate);
+  useEffect(() => {
+    apply.current = mutate;
+  });
   useEffect(() => {
     if (Platform.OS === 'web') return;
-    const open = (response: Notifications.NotificationResponse) => {
-      const url = response.notification.request.content.data?.url;
-      if (typeof url !== 'string') return;
-      router.push(url as Href);
+    const open = ({ actionIdentifier: action, notification }: Notifications.NotificationResponse) => {
+      const { url, target } = notification.request.content.data ?? {};
       Notifications.clearLastNotificationResponse();
+      if ((action === DONE_ACTION || action === SNOOZE_ACTION) && isReminderTarget(target)) {
+        void Notifications.dismissNotificationAsync(notification.request.identifier);
+        let text = '';
+        void apply
+          .current(async (db) => {
+            text = await applyReminderAction(db, action, target, notification.date, Date.now());
+          })
+          .then((saved) => saved && showToast({ text }));
+      } else if (typeof url === 'string') {
+        if (url === '/') router.navigate(url);
+        else router.push(url as Href);
+      }
     };
     const last = Notifications.getLastNotificationResponse();
     if (last) open(last);
@@ -62,11 +85,24 @@ function useNotificationNavigation() {
 
 function Navigator() {
   const db = useSQLiteContext();
-  useNotificationNavigation();
+  const preferences = useQuery(getPreferences);
+  const pathname = usePathname();
+  const opened = useRef(false);
+  useNotificationResponses();
   useFocusEngine();
+  useAutoBackup();
 
   useEffect(() => {
+    if (!preferences) return;
+    setHapticsEnabled(preferences.haptics);
+    if (opened.current) return;
+    opened.current = true;
+    // L'onglet choisi ne concerne qu'une ouverture normale, pas celle depuis un rappel.
+    if (preferences.startTab !== 'index' && pathname === '/') router.navigate(`/${preferences.startTab}`);
     void SplashScreen.hideAsync();
+  }, [preferences, pathname]);
+
+  useEffect(() => {
     setupNotifications()
       .then(() => syncReminders(db))
       .catch((error: unknown) => console.warn('Notifications indisponibles', error));

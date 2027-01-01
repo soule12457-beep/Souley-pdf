@@ -1,8 +1,8 @@
-import * as Haptics from 'expo-haptics';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { useMutation, useQuery } from '@/hooks/useData';
+import { hapticSuccess } from '@/services/haptics';
 import { applyLiveChange, hasLiveChange, onLiveChange, showLiveTimer } from '@/services/liveTimer';
 import {
   onSoundHeartbeat, playAmbience, playChime, setAmbienceVolume, stopAmbience, updateSoundscape, useSoundscape,
@@ -21,7 +21,7 @@ let signalledFor: number | null = null;
 function signalEnd(startedAt: number, withChime: boolean) {
   if (signalledFor === startedAt) return;
   signalledFor = startedAt;
-  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+  hapticSuccess();
   stopAmbience();
   if (withChime) void playChime('end');
 }

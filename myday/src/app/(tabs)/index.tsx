@@ -20,13 +20,14 @@ import { getFocusSeconds, getStoredTimer } from '@/features/focus/repository';
 import { HabitBubble } from '@/features/habits/HabitCard';
 import { listHabits } from '@/features/habits/repository';
 import { listProjects } from '@/features/projects/repository';
+import { getPreferences } from '@/features/settings/preferences';
 import { getStats } from '@/features/stats/repository';
 import { listTodayTasks, moveTasks, taskProgress } from '@/features/tasks/repository';
 import { TaskRow } from '@/features/tasks/TaskRow';
 import { useMutation, useQuery } from '@/hooks/useData';
 import { useMinute, useToday } from '@/hooks/useToday';
 import { colors, radius, spacing } from '@/theme';
-import { capitalize, formatDayLong, formatDuration, plural } from '@/utils/dates';
+import { addDays, capitalize, formatDayLong, formatDuration, plural, startOfWeek } from '@/utils/dates';
 
 type Creation = 'task' | 'event' | 'habit' | 'project';
 
@@ -50,7 +51,8 @@ export default function HomeScreen() {
   const focusSeconds = useQuery(getFocusSeconds, today);
   const timer = useQuery(getStoredTimer);
   const projects = useQuery(listProjects);
-  const week = useQuery(getStats, today, 7);
+  const week = useQuery(getStats, addDays(startOfWeek(today), 6), 7);
+  const preferences = useQuery(getPreferences);
 
   const create = (kind: Creation) => {
     if (kind === 'task') router.push({ pathname: '/quick-add', params: { day: today } });
@@ -69,7 +71,7 @@ export default function HomeScreen() {
     ),
     fab: { label: 'Créer', onPress: () => setCreating(true) },
   };
-  if (!tasks || !events || !habits || !projects || !week || nextEvent === undefined || focusSeconds === undefined) {
+  if (!tasks || !events || !habits || !projects || !week || !preferences || nextEvent === undefined || focusSeconds === undefined) {
     return <TabScreen {...frame}>{null}</TabScreen>;
   }
 
@@ -210,7 +212,7 @@ export default function HomeScreen() {
           )
         )}
 
-        {dayHabits.length > 0 && (
+        {preferences.homeHabits && dayHabits.length > 0 && (
           <>
             <SectionTitle title="Habitudes" detail={`${habitsDone}/${dayHabits.length}`} />
             <Card style={styles.habitsCard}>
@@ -223,18 +225,24 @@ export default function HomeScreen() {
           </>
         )}
 
-        <SectionTitle title="Cette semaine" />
-        <WeekCard days={week} today={today} />
-        <View style={styles.links}>
-          <RowGroup>
-            <ListRow
-              icon="folder"
-              label="Projets"
-              detail={activeProjects > 0 ? `${activeProjects} en cours` : 'Aucun en cours'}
-              onPress={() => router.push('/projects')}
-            />
-          </RowGroup>
-        </View>
+        {preferences.homeWeek && (
+          <>
+            <SectionTitle title="Cette semaine" />
+            <WeekCard days={week} today={today} />
+          </>
+        )}
+        {preferences.homeProjects && (
+          <View style={styles.links}>
+            <RowGroup>
+              <ListRow
+                icon="folder"
+                label="Projets"
+                detail={activeProjects > 0 ? `${activeProjects} en cours` : 'Aucun en cours'}
+                onPress={() => router.push('/projects')}
+              />
+            </RowGroup>
+          </View>
+        )}
       </TabScreen>
       <OptionSheet
         visible={creating}

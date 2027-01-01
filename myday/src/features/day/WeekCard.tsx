@@ -10,7 +10,7 @@ import { formatDuration, plural, WEEKDAY_INITIALS, weekdayIndex, type DayKey } f
 
 const BAR_HEIGHT = 44;
 
-/** Aperçu des sept derniers jours ; ouvre les statistiques. */
+/** Semaine en cours, du lundi au dimanche ; ouvre les statistiques. */
 export function WeekCard({ days, today }: { days: DayStats[]; today: DayKey }) {
   const router = useRouter();
   const tasks = days.reduce((total, day) => total + day.tasksDone, 0);
@@ -20,7 +20,7 @@ export function WeekCard({ days, today }: { days: DayStats[]; today: DayKey }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Statistiques : ${summary} en 7 jours`}
+      accessibilityLabel={`Statistiques : ${summary} cette semaine`}
       onPress={() => router.push('/stats')}
       style={({ pressed }) => pressed && styles.pressed}
     >

@@ -13,11 +13,15 @@ import { SectionTitle, TabFrame } from '@/components/Screen';
 import { FilterTabs, Segmented } from '@/components/Segmented';
 import { ProjectList } from '@/features/projects/ProjectList';
 import { listProjects } from '@/features/projects/repository';
-import { applyCriteria, isFiltering, NO_CRITERIA } from '@/features/tasks/filters';
+import { getPreferences, savePreferences } from '@/features/settings/preferences';
+import { applyCriteria, isFiltering, NO_CRITERIA, type TaskCriteria } from '@/features/tasks/filters';
 import { FilterSheet } from '@/features/tasks/FilterSheet';
-import { countTasks, getDayProgress, listTasks, type DayProgress, type Task, type TaskFilter } from '@/features/tasks/repository';
+import {
+  countTasks, DONE_LIMIT, getDayProgress, listTasks, type DayProgress, type Task, type TaskFilter,
+} from '@/features/tasks/repository';
+import { PRIORITY_OPTIONS } from '@/features/tasks/TaskFields';
 import { TaskRow } from '@/features/tasks/TaskRow';
-import { useQuery } from '@/hooks/useData';
+import { useMutation, useQuery } from '@/hooks/useData';
 import { useToday } from '@/hooks/useToday';
 import { colors, gutter, spacing } from '@/theme';
 import { capitalize, formatDayMedium, type DayKey } from '@/utils/dates';
@@ -48,8 +52,14 @@ interface Section {
   data: Task[];
 }
 
-/** Range les tâches par jour ; les retards ont leur propre section. */
-function toSections(tasks: Task[], filter: TaskFilter, today: DayKey): Section[] {
+/** Range les tâches par jour, les retards à part, ou par priorité si l'utilisateur l'a choisi. */
+function toSections(tasks: Task[], filter: TaskFilter, today: DayKey, byPriority: boolean): Section[] {
+  if (byPriority) {
+    return [...PRIORITY_OPTIONS].reverse().flatMap(({ value, label }) => {
+      const data = tasks.filter((task) => task.priority === value);
+      return data.length > 0 ? [{ key: `priority-${value}`, title: `Priorité ${label.toLowerCase()}`, late: false, data }] : [];
+    });
+  }
   if (filter === 'undated') return tasks.length > 0 ? [{ key: 'all', title: null, late: false, data: tasks }] : [];
   const sections: Section[] = [];
   for (const task of tasks) {
@@ -72,12 +82,24 @@ export default function TasksScreen() {
   useScrollToTop(useRef({ scrollToTop: () => list.current?.getScrollResponder()?.scrollTo({ y: 0 }) }));
   const [view, setView] = useState<(typeof VIEWS)[number]['value']>('tasks');
   const [filter, setFilter] = useState<TaskFilter>('today');
-  const [criteria, setCriteria] = useState(NO_CRITERIA);
+  const mutate = useMutation();
+  const preferences = useQuery(getPreferences);
+  const [chosen, setChosen] = useState<TaskCriteria | null>(null);
   const [filtering, setFiltering] = useState(false);
   const tasks = useQuery(listTasks, filter, today);
   const counts = useQuery(countTasks, today);
   const progress = useQuery(getDayProgress, today);
-  const projects = useQuery(listProjects) ?? [];
+  const savedProjects = useQuery(listProjects);
+  const projects = savedProjects ?? [];
+  const wanted = chosen ?? preferences?.tasks ?? NO_CRITERIA;
+  // Un projet supprimé ou terminé depuis ne doit pas laisser une liste vide sans explication.
+  const projectGone =
+    !!wanted.project && !projects.some((item) => item.id === wanted.project && item.completed_at === null);
+  const criteria = projectGone ? { ...wanted, project: null } : wanted;
+  const setCriteria = (next: TaskCriteria) => {
+    setChosen(next);
+    void mutate((db) => savePreferences(db, { tasks: next }));
+  };
   const addTask = () =>
     router.push({
       pathname: '/quick-add',
@@ -90,7 +112,10 @@ export default function TasksScreen() {
   const showTasks = view === 'tasks';
   const active = isFiltering(criteria);
   const project = projects.find((item) => item.id === criteria.project);
-  const visible = tasks && applyCriteria(tasks, criteria);
+  // Les tâches terminées restent dans l'ordre où elles l'ont été.
+  const byPriority = criteria.sort === 'priority' && filter !== 'done';
+  const visible =
+    tasks && savedProjects && preferences && applyCriteria(tasks, byPriority ? criteria : { ...criteria, sort: 'date' });
   const showProgress = showTasks && progress !== undefined && progress.total > 0;
 
   return (
@@ -101,8 +126,8 @@ export default function TasksScreen() {
           {showTasks && (
             <IconButton
               icon="sliders-horizontal"
-              label="Filtrer"
-              color={active ? colors.accent : undefined}
+              label="Trier et filtrer"
+              color={active || criteria.sort !== 'date' ? colors.accent : undefined}
               onPress={() => setFiltering(true)}
             />
           )}
@@ -156,7 +181,7 @@ export default function TasksScreen() {
               ref={list}
               // Une clé par filtre remet la liste en haut quand on en change.
               key={filter}
-              sections={toSections(visible, filter, today)}
+              sections={toSections(visible, filter, today, byPriority)}
               keyExtractor={(task) => String(task.id)}
               stickySectionHeadersEnabled={false}
               showsVerticalScrollIndicator={false}
@@ -166,12 +191,19 @@ export default function TasksScreen() {
                   <DayProgressLine {...progress} />
                 ) : undefined
               }
+              ListFooterComponent={
+                filter === 'done' && tasks.length === DONE_LIMIT ? (
+                  <AppText variant="caption" muted style={styles.footer}>
+                    Les {DONE_LIMIT} dernières sont affichées. La recherche retrouve les plus anciennes.
+                  </AppText>
+                ) : undefined
+              }
               ListEmptyComponent={
                 active ? (
                   <EmptyState
                     icon="sliders-horizontal"
                     title="Aucune tâche avec ce filtre"
-                    action={{ label: 'Effacer le filtre', icon: 'x', onPress: () => setCriteria(NO_CRITERIA) }}
+                    action={{ label: 'Effacer le filtre', icon: 'x', onPress: () => setCriteria({ ...NO_CRITERIA, sort: criteria.sort }) }}
                   />
                 ) : filter === 'today' && showProgress ? (
                   <EmptyState
@@ -198,7 +230,7 @@ export default function TasksScreen() {
                 <TaskRow
                   task={item}
                   today={today}
-                  showDay={section.late || filter === 'done'}
+                  showDay={section.late || filter === 'done' || byPriority}
                   place={placeOf(index, section.data.length)}
                 />
               )}
@@ -245,6 +277,7 @@ const styles = StyleSheet.create({
   },
   projects: { paddingTop: spacing.md, paddingBottom: FAB_SPACE },
   list: { paddingBottom: FAB_SPACE },
+  footer: { paddingHorizontal: gutter, paddingTop: spacing.lg, textAlign: 'center' },
   untitled: { height: spacing.lg },
   progress: { gap: spacing.sm, paddingHorizontal: gutter, paddingTop: spacing.lg },
   progressText: { flexDirection: 'row', justifyContent: 'space-between' },

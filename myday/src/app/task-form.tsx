@@ -5,7 +5,7 @@ import { Button } from '@/components/Button';
 import { FormScreen, NotesField, TitleField } from '@/components/Form';
 import { NotFound } from '@/components/NotFound';
 import { confirmDelete } from '@/components/Overlays';
-import { beginTimer, getStoredTimer } from '@/features/focus/repository';
+import { beginTimer, getFocusMinutes, getStoredTimer } from '@/features/focus/repository';
 import { startTimer } from '@/features/focus/timer';
 import { listProjects, type Project } from '@/features/projects/repository';
 import {
@@ -16,8 +16,6 @@ import { SubtaskEditor } from '@/features/tasks/SubtaskEditor';
 import { TaskFields } from '@/features/tasks/TaskFields';
 import { useMutation, useQuery } from '@/hooks/useData';
 import { useFormActions } from '@/hooks/useFormActions';
-
-const FOCUS_MINUTES = 25;
 
 export default function TaskFormScreen() {
   const params = useLocalSearchParams<{ id?: string; day?: string; projectId?: string; draft?: string }>();
@@ -71,6 +69,7 @@ function TaskForm({ id, isOpen, initial, initialSubtasks, projects }: TaskFormPr
   const { busy, submit } = useFormActions(dirty);
   const mutate = useMutation();
   const timer = useQuery(getStoredTimer);
+  const focusMinutes = useQuery(getFocusMinutes);
   const update = (changes: Partial<TaskInput>) => {
     setDirty(true);
     setForm((current) => ({ ...current, ...changes }));
@@ -136,17 +135,19 @@ function TaskForm({ id, isOpen, initial, initialSubtasks, projects }: TaskFormPr
         }}
       />
       <TaskFields form={form} projects={projects} onChange={update} />
-      {id !== null && isOpen && timer === null && (
+      {id !== null && isOpen && timer === null && focusMinutes !== undefined && (
         <Button
           variant="ghost"
           icon="timer"
-          label={`Se concentrer ${FOCUS_MINUTES} min sur cette tâche`}
+          label={
+            focusMinutes === 0 ? 'Se concentrer sur cette tâche' : `Se concentrer ${focusMinutes} min sur cette tâche`
+          }
           disabled={busy || form.title.trim() === ''}
           onPress={() =>
             void submit(
               async (db) => {
                 await saveTaskWithSubtasks(db, id, form, allSubtasks, Date.now());
-                await beginTimer(db, startTimer('focus', FOCUS_MINUTES * 60_000, id, Date.now()));
+                await beginTimer(db, startTimer('focus', focusMinutes === 0 ? null : focusMinutes * 60_000, id, Date.now()));
               },
               () => router.dismissTo('/focus'),
             )

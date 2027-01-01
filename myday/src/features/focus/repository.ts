@@ -37,6 +37,11 @@ export interface FocusSession {
   task_title: string | null;
 }
 
+/** Durée de session choisie dans l'onglet Focus, en minutes ; 0 pour une session sans limite. */
+export async function getFocusMinutes(db: Db): Promise<number> {
+  return Number((await getSetting(db, 'focus_minutes')) ?? 25);
+}
+
 export async function getStoredTimer(db: Db): Promise<FocusTimer | null> {
   const value = await getSetting(db, TIMER_KEY);
   return value ? (JSON.parse(value) as FocusTimer) : null;

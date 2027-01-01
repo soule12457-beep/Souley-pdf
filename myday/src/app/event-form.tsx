@@ -14,6 +14,7 @@ import { TimeSheet } from '@/components/TimeSheet';
 import {
   deleteEvent, detachOccurrence, getEvent, saveEvent, skipOccurrence, type AgendaEvent, type EventInput,
 } from '@/features/agenda/repository';
+import { getPreferences, type Preferences } from '@/features/settings/preferences';
 import { REPEAT_OPTIONS } from '@/features/tasks/TaskFields';
 import { useQuery } from '@/hooks/useData';
 import { useFormActions } from '@/hooks/useFormActions';
@@ -22,15 +23,15 @@ import { colors, defaultItemColor, spacing } from '@/theme';
 import { addDays, daysBetween, formatDayMedium, fromMinutes, toMinutes, type DayKey } from '@/utils/dates';
 import { REPEAT_LABELS } from '@/utils/recurrence';
 
-const HOUR = 60;
 
 export default function EventFormScreen() {
   const params = useLocalSearchParams<{ id?: string; day?: string; time?: string }>();
   const today = useToday();
   const id = params.id ? Number(params.id) : null;
   const event = useQuery(getEvent, id ?? -1);
+  const preferences = useQuery(getPreferences);
 
-  if (event === undefined) return null;
+  if (event === undefined || !preferences) return null;
   if (id !== null && event === null) return <NotFound />;
   const start = params.time ?? null;
   const initial: EventInput = event
@@ -43,12 +44,12 @@ export default function EventFormScreen() {
         color: defaultItemColor,
         day: params.day ?? today,
         start_time: start,
-        end_time: start && endAfter(start, HOUR),
-        reminder_minutes: null,
+        end_time: start && endAfter(start, preferences.eventMinutes),
+        reminder_minutes: start ? preferences.defaultReminder : null,
         repeat: null,
         repeat_until: null,
       };
-  return <EventForm key={id ?? 'new'} saved={event} initial={initial} />;
+  return <EventForm key={id ?? 'new'} saved={event} initial={initial} preferences={preferences} />;
 }
 
 /** Heure de fin, ou null si elle dépasserait minuit. */
@@ -65,7 +66,13 @@ const SCOPES = [
   { value: 'all', label: 'Toute la série', icon: 'repeat' },
 ] as const;
 
-function EventForm({ saved, initial }: { saved: AgendaEvent | null; initial: EventInput }) {
+interface EventFormProps {
+  saved: AgendaEvent | null;
+  initial: EventInput;
+  preferences: Preferences;
+}
+
+function EventForm({ saved, initial, preferences }: EventFormProps) {
   const today = useToday();
   const [form, setForm] = useState(initial);
   const [dirty, setDirty] = useState(false);
@@ -83,8 +90,13 @@ function EventForm({ saved, initial }: { saved: AgendaEvent | null; initial: Eve
 
   /** Déplacer le début garde la même durée. */
   const setStart = (start_time: string) => {
-    const duration = form.start_time && form.end_time ? toMinutes(form.end_time) - toMinutes(form.start_time) : HOUR;
-    update({ start_time, end_time: endAfter(start_time, Math.max(duration, 5)) });
+    const duration = form.start_time && form.end_time ? toMinutes(form.end_time) - toMinutes(form.start_time) : preferences.eventMinutes;
+    update({
+      start_time,
+      end_time: endAfter(start_time, Math.max(duration, 5)),
+      // Première heure donnée : le rappel habituel est proposé.
+      ...(form.start_time === null ? { reminder_minutes: preferences.defaultReminder } : {}),
+    });
   };
   const save = (scope: Scope) =>
     void submit((db) => {
@@ -202,7 +214,7 @@ function EventForm({ saved, initial }: { saved: AgendaEvent | null; initial: Eve
       <TimeSheet
         {...sheet('end')}
         title="Fin"
-        value={form.end_time ?? (form.start_time && endAfter(form.start_time, HOUR))}
+        value={form.end_time ?? (form.start_time && endAfter(form.start_time, preferences.eventMinutes))}
         onChange={(end_time) => update({ end_time })}
       />
       <OptionSheet

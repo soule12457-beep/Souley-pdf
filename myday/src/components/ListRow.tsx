@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { colors, radius, spacing } from '@/theme';
 
@@ -91,7 +91,54 @@ export function PropertyRow({
   );
 }
 
+interface SwitchRowProps {
+  icon: IconName;
+  label: string;
+  detail?: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+}
+
+/** Ligne avec un interrupteur ; toute la ligne se touche. */
+export function SwitchRow({ icon, label, detail, value, onChange }: SwitchRowProps) {
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      aria-checked={value}
+      onPress={() => onChange(!value)}
+      style={({ pressed }) => [styles.switchRow, pressed && styles.pressed]}
+    >
+      <Icon name={icon} size={19} color={value ? colors.text : colors.textFaint} />
+      <View style={styles.text}>
+        <AppText>{label}</AppText>
+        {detail && (
+          <AppText variant="caption" muted>
+            {detail}
+          </AppText>
+        )}
+      </View>
+      {/* Toute la ligne est le bouton : l'interrupteur ne fait que montrer l'état. */}
+      <View pointerEvents="none" importantForAccessibility="no-hide-descendants" aria-hidden>
+        <Switch
+          value={value}
+          trackColor={{ true: colors.accentFill, false: colors.pressed }}
+          thumbColor={value ? colors.onAccent : colors.textMuted}
+        />
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  switchRow: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
   group: {
     marginHorizontal: spacing.lg,
     borderRadius: radius.xl,

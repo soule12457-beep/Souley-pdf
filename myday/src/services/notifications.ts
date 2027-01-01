@@ -3,10 +3,24 @@ import { Platform } from 'react-native';
 
 import type { Db } from '@/database/types';
 
-import { isDue, planReminders, type PlannedReminder } from './reminderPlan';
+import { isDue, planReminders, type PlannedReminder, type ReminderTarget } from './reminderPlan';
 
 const CHANNEL_ID = 'rappels';
 const ID_PREFIX = 'myday-';
+
+/**
+ * Boutons sous chaque type de rappel. Ils ouvrent l'application : c'est le seul moyen sûr
+ * d'enregistrer l'action même quand Android l'a fermée.
+ */
+export const DONE_ACTION = 'done';
+export const SNOOZE_ACTION = 'snooze';
+const DONE = { identifier: DONE_ACTION, buttonTitle: 'Terminer' };
+const SNOOZE = { identifier: SNOOZE_ACTION, buttonTitle: 'Dans 10 min' };
+const CATEGORIES: Record<ReminderTarget['kind'], { id: string; actions: Notifications.NotificationAction[] }> = {
+  task: { id: 'tache', actions: [DONE, SNOOZE] },
+  event: { id: 'evenement', actions: [SNOOZE] },
+  habit: { id: 'habitude', actions: [{ ...DONE, buttonTitle: "C'est fait" }] },
+};
 
 // Les notifications locales n'existent pas dans l'aperçu web de développement.
 const isSupported = Platform.OS !== 'web';
@@ -42,6 +56,9 @@ export async function setupNotifications(): Promise<void> {
       vibrationPattern: [0, 250, 150, 250],
       lightColor: '#A78BFA',
     });
+  }
+  for (const { id, actions } of Object.values(CATEGORIES)) {
+    await Notifications.setNotificationCategoryAsync(id, actions);
   }
 }
 
@@ -105,7 +122,8 @@ async function applyPlan(db: Db): Promise<void> {
         title: reminder.title,
         body: reminder.body,
         sound: true,
-        data: { url: reminder.url, signature: signatures.get(reminder.id) },
+        categoryIdentifier: reminder.target && CATEGORIES[reminder.target.kind].id,
+        data: { url: reminder.url, target: reminder.target, signature: signatures.get(reminder.id) },
       },
       trigger: toTrigger(reminder),
     });

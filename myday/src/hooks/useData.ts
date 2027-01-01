@@ -14,6 +14,9 @@ export function notifyDataChanged() {
   listeners.forEach((listener) => listener());
 }
 
+/** Change à chaque écriture : permet de savoir si une sauvegarde est encore à jour. */
+export const getDataVersion = () => version;
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {

@@ -1,7 +1,7 @@
-import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
+import { hapticTick } from '@/services/haptics';
 import { colors, durations, radius, touchTarget } from '@/theme';
 
 import { Icon } from './Icon';
@@ -37,9 +37,8 @@ export function CheckButton({
       aria-checked={checked}
       accessibilityLabel={label}
       onPress={() => {
-        // Certains téléphones n'ont pas de vibreur : l'action continue sans retour tactile.
         if (!checked) {
-          Haptics.selectionAsync().catch(() => undefined);
+          hapticTick();
           wave.set(withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: 420 })));
         }
         onToggle();

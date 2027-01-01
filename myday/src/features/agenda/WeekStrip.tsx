@@ -8,6 +8,24 @@ import { addDays, formatDayLong, formatMonth, monthOf, plural, startOfWeek, WEEK
 
 import type { DayMarks } from './repository';
 
+interface WeekHeaderProps {
+  selected: DayKey;
+  onSelect: (day: DayKey) => void;
+}
+
+/** Mois affiché et passage d'une semaine à l'autre. */
+export function WeekHeader({ selected, onSelect }: WeekHeaderProps) {
+  return (
+    <View style={styles.header}>
+      <AppText variant="heading" style={styles.month}>
+        {formatMonth(monthOf(selected))}
+      </AppText>
+      <IconButton icon="chevron-left" label="Semaine précédente" onPress={() => onSelect(addDays(selected, -7))} />
+      <IconButton icon="chevron-right" label="Semaine suivante" onPress={() => onSelect(addDays(selected, 7))} />
+    </View>
+  );
+}
+
 interface WeekStripProps {
   selected: DayKey;
   today: DayKey;
@@ -20,13 +38,7 @@ export function WeekStrip({ selected, today, marks, onSelect }: WeekStripProps) 
   const monday = startOfWeek(selected);
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        <AppText variant="heading" style={styles.month}>
-          {formatMonth(monthOf(selected))}
-        </AppText>
-        <IconButton icon="chevron-left" label="Semaine précédente" onPress={() => onSelect(addDays(selected, -7))} />
-        <IconButton icon="chevron-right" label="Semaine suivante" onPress={() => onSelect(addDays(selected, 7))} />
-      </View>
+      <WeekHeader selected={selected} onSelect={onSelect} />
       <View style={styles.week}>
         {WEEKDAY_INITIALS.map((initial, index) => {
           const day = addDays(monday, index);

@@ -6,6 +6,8 @@ import { ReminderField } from '@/components/ReminderField';
 import { OptionSheet } from '@/components/Sheet';
 import { TimeSheet } from '@/components/TimeSheet';
 import type { Project } from '@/features/projects/repository';
+import { getPreferences } from '@/features/settings/preferences';
+import { useQuery } from '@/hooks/useData';
 import { useToday } from '@/hooks/useToday';
 import { colors } from '@/theme';
 import { formatDayMedium } from '@/utils/dates';
@@ -40,6 +42,7 @@ interface TaskFieldsProps {
 /** Date, heure, rappel, répétition, priorité et projet d'une tâche. */
 export function TaskFields({ form, projects, onChange }: TaskFieldsProps) {
   const today = useToday();
+  const defaultReminder = useQuery(getPreferences)?.defaultReminder ?? null;
   const [panel, setPanel] = useState<Panel | null>(null);
   const sheet = (name: Panel) => ({ visible: panel === name, onClose: () => setPanel(null) });
   const project = projects.find((item) => item.id === form.project_id);
@@ -102,7 +105,10 @@ export function TaskFields({ form, projects, onChange }: TaskFieldsProps) {
       </RowGroup>
 
       <DateSheet {...sheet('date')} value={form.due_date} onChange={(due_date) => onChange({ due_date })} />
-      <TimeSheet {...sheet('time')} value={form.due_time} onChange={(due_time) => withDay({ due_time })} />
+      <TimeSheet {...sheet('time')} value={form.due_time} onChange={(due_time) =>
+          // Première heure donnée : le rappel habituel est proposé, sans remplacer un choix déjà fait.
+          withDay(form.due_time === null ? { due_time, reminder_minutes: defaultReminder } : { due_time })
+        } />
       <OptionSheet
         {...sheet('repeat')}
         title="Répéter"

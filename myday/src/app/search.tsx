@@ -1,13 +1,14 @@
 import { useRouter, type Href } from 'expo-router';
 import { useDeferredValue, useState } from 'react';
-import { FlatList, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconButton } from '@/components/Button';
+import { Chip } from '@/components/Chip';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon, type IconName } from '@/components/Icon';
 import { ListRow } from '@/components/ListRow';
-import { search, type SearchResult } from '@/features/search/repository';
+import { loadSearchIndex, searchIn, type SearchKind, type SearchResult } from '@/features/search/repository';
 import { useQuery } from '@/hooks/useData';
 import { useToday } from '@/hooks/useToday';
 import { colors, fonts, radius, spacing } from '@/theme';
@@ -20,13 +21,29 @@ const KINDS: Record<SearchResult['kind'], { icon: IconName; label: string; href:
   habit: { icon: 'repeat', label: 'Habitude', href: (id) => ({ pathname: '/habit/[id]', params: { id } }) },
 };
 
+const FILTERS: { value: SearchKind | 'all'; label: string }[] = [
+  { value: 'all', label: 'Tout' },
+  { value: 'task', label: 'Tâches' },
+  { value: 'event', label: 'Événements' },
+  { value: 'project', label: 'Projets' },
+  { value: 'habit', label: 'Habitudes' },
+];
+
 export default function SearchScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const today = useToday();
   const [text, setText] = useState('');
   const query = useDeferredValue(text);
-  const results = useQuery(search, query) ?? [];
+  const [filter, setFilter] = useState<SearchKind | 'all'>('all');
+  const index = useQuery(loadSearchIndex);
+  const found = searchIn(index ?? [], query);
+  const count = (kind: SearchKind | 'all') =>
+    kind === 'all' ? found.length : found.filter((item) => item.kind === kind).length;
+  // Un type sans résultat pour ces mots n'est pas proposé : la liste ne peut pas rester vide par erreur.
+  const filters = FILTERS.filter(({ value }) => count(value) > 0);
+  const active = filters.some(({ value }) => value === filter) ? filter : 'all';
+  const results = active === 'all' ? found : found.filter((item) => item.kind === active);
 
   return (
     <View style={styles.root}>
@@ -46,13 +63,38 @@ export default function SearchScreen() {
         />
         {text !== '' && <IconButton icon="x" size={18} label="Effacer la recherche" onPress={() => setText('')} />}
       </View>
+      {filters.length > 2 && (
+        <View>
+          <ScrollView
+            horizontal
+            keyboardShouldPersistTaps="handled"
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filters}
+          >
+            {filters.map(({ value, label }) => (
+              <Chip
+                key={value}
+                label={`${label} ${count(value)}`}
+                selected={value === active}
+                onPress={() => setFilter(value)}
+              />
+            ))}
+          </ScrollView>
+        </View>
+      )}
       <FlatList
         data={results}
         keyExtractor={(item) => `${item.kind}-${item.id}`}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}
         ListEmptyComponent={
-          query.trim() === '' ? undefined : (
+          !index ? undefined : query.trim() === '' ? (
+            <EmptyState
+              icon="search"
+              title="Que cherches-tu ?"
+              message="Titres, descriptions, sous-tâches et lieux. Les accents et les majuscules ne comptent pas."
+            />
+          ) : (
             <EmptyState icon="search" title="Aucun résultat" message={`Rien ne correspond à « ${query.trim()} ».`} />
           )
         }
@@ -89,5 +131,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.card,
   },
+  filters: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   input: { flex: 1, minHeight: 50, fontFamily: fonts.regular, fontSize: 16, color: colors.text },
 });

@@ -13,10 +13,12 @@ import { SwipePager } from '@/components/SwipePager';
 import { DayTimeline } from '@/features/agenda/DayTimeline';
 import { EventRow } from '@/features/agenda/EventRow';
 import { listDayMarks, listEventsBetween, listEventsOfDay, type AgendaEvent } from '@/features/agenda/repository';
-import { WeekStrip } from '@/features/agenda/WeekStrip';
-import { listTasksOfDay } from '@/features/tasks/repository';
+import { WeekHeader, WeekStrip } from '@/features/agenda/WeekStrip';
+import { WeekTimeline } from '@/features/agenda/WeekTimeline';
+import { AGENDA_VIEWS, getPreferences, savePreferences, type AgendaView } from '@/features/settings/preferences';
+import { listTasksBetween, listTasksOfDay } from '@/features/tasks/repository';
 import { TaskRow } from '@/features/tasks/TaskRow';
-import { useQuery } from '@/hooks/useData';
+import { useMutation, useQuery } from '@/hooks/useData';
 import { useToday } from '@/hooks/useToday';
 import { colors, spacing } from '@/theme';
 import {
@@ -28,14 +30,9 @@ import {
   monthGrid,
   monthOf,
   startOfWeek,
+  weekDays,
   type DayKey,
 } from '@/utils/dates';
-
-const VIEWS = [
-  { value: 'day', label: 'Jour' },
-  { value: 'month', label: 'Mois' },
-  { value: 'list', label: 'Liste' },
-] as const;
 
 /** Période couverte par la vue Liste. */
 const LIST_DAYS = 90;
@@ -43,7 +40,11 @@ const LIST_DAYS = 90;
 export default function AgendaScreen() {
   const router = useRouter();
   const today = useToday();
-  const [view, setView] = useState<(typeof VIEWS)[number]['value']>('day');
+  const mutate = useMutation();
+  // La dernière vue utilisée est retrouvée à la réouverture de l'application.
+  const saved = useQuery(getPreferences)?.agendaView;
+  const [chosen, setChosen] = useState<AgendaView | null>(null);
+  const view = chosen ?? saved;
   const [selected, setSelected] = useState<DayKey>(today);
   const [month, setMonth] = useState(monthOf(today));
 
@@ -51,10 +52,17 @@ export default function AgendaScreen() {
     setSelected(day);
     setMonth(monthOf(day));
   };
-  const changeView = (next: typeof view) => {
-    setView(next);
-    setMonth(monthOf(selected));
+  const changeView = (next: AgendaView) => {
+    setChosen(next);
+    select(selected);
+    void mutate((db) => savePreferences(db, { agendaView: next }));
   };
+  /** Simple coup d'œil depuis la semaine : la vue préférée reste la semaine. */
+  const openDay = (day: DayKey) => {
+    setChosen('day');
+    select(day);
+  };
+  if (!view) return <TabFrame title="Agenda">{null}</TabFrame>;
   const showToday = view !== 'list' && (selected !== today || month !== monthOf(today));
 
   return (
@@ -67,9 +75,12 @@ export default function AgendaScreen() {
       }}
     >
       <View style={styles.views}>
-        <Segmented options={VIEWS} value={view} onChange={changeView} />
+        <Segmented options={AGENDA_VIEWS} value={view} onChange={changeView} />
       </View>
       {view === 'day' && <DayView selected={selected} today={today} onSelect={select} />}
+      {view === 'week' && (
+        <WeekView selected={selected} today={today} onSelect={select} onOpenDay={openDay} />
+      )}
       {view === 'month' && (
         <MonthView selected={selected} today={today} month={month} onChangeMonth={setMonth} onSelect={select} />
       )}
@@ -100,6 +111,26 @@ function DayView({ selected, today, onSelect }: DayViewProps) {
         <WeekStrip selected={selected} today={today} marks={marks} onSelect={onSelect} />
       </SwipePager>
       {events && tasks && <DayTimeline day={selected} today={today} events={events} tasks={tasks} />}
+    </>
+  );
+}
+
+function WeekView({ selected, today, onSelect, onOpenDay }: DayViewProps & { onOpenDay: (day: DayKey) => void }) {
+  const days = weekDays(selected);
+  const events = useQuery(listEventsBetween, days[0]!, days[6]!);
+  const tasks = useQuery(listTasksBetween, days[0]!, days[6]!);
+  return (
+    <>
+      <WeekHeader selected={selected} onSelect={onSelect} />
+      {events && tasks && (
+        <SwipePager
+          fill
+          onPrevious={() => onSelect(addDays(selected, -7))}
+          onNext={() => onSelect(addDays(selected, 7))}
+        >
+          <WeekTimeline days={days} today={today} events={events} tasks={tasks} onOpenDay={onOpenDay} />
+        </SwipePager>
+      )}
     </>
   );
 }

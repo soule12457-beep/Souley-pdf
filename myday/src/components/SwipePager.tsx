@@ -8,12 +8,14 @@ interface SwipePagerProps {
   onPrevious: () => void;
   onNext: () => void;
   children: ReactNode;
+  /** Occupe toute la hauteur disponible. */
+  fill?: boolean;
 }
 
 const THRESHOLD = 56;
 
 /** Glisser à gauche ou à droite passe à la période suivante ou précédente. Les appuis simples restent intacts. */
-export function SwipePager({ onPrevious, onNext, children }: SwipePagerProps) {
+export function SwipePager({ onPrevious, onNext, children, fill = false }: SwipePagerProps) {
   const offset = useSharedValue(0);
   const pan = usePanGesture({
     activeOffsetX: [-18, 18],
@@ -35,12 +37,12 @@ export function SwipePager({ onPrevious, onNext, children }: SwipePagerProps) {
   });
   const animated = useAnimatedStyle(() => ({ transform: [{ translateX: offset.get() }] }));
   return (
-    <View style={styles.clip}>
+    <View style={[styles.clip, fill && styles.fill]}>
       <GestureDetector gesture={pan}>
-        <Animated.View style={animated}>{children}</Animated.View>
+        <Animated.View style={[fill && styles.fill, animated]}>{children}</Animated.View>
       </GestureDetector>
     </View>
   );
 }
 
-const styles = StyleSheet.create({ clip: { overflow: 'hidden' } });
+const styles = StyleSheet.create({ clip: { overflow: 'hidden' }, fill: { flex: 1 } });

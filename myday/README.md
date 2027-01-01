@@ -38,7 +38,7 @@ src/
 ├── components/  composants réutilisables
 ├── features/    un dossier par module : accès aux données, logique, affichage
 ├── database/    migrations SQLite et réglages
-├── services/    notifications (le plan des rappels est recalculé depuis la base), sons, sauvegarde
+├── services/    notifications (le plan des rappels est recalculé depuis la base), sons, sauvegardes
 ├── hooks/       lecture et écriture des données, date du jour
 ├── theme/       couleurs, polices, espacements, durées d'animation
 └── utils/       dates, répétitions
@@ -47,6 +47,21 @@ modules/         code Android propre à MyDay
 
 Pour modifier la structure de la base, ajouter une migration à la fin de `src/database/migrations.ts`
 sans toucher aux précédentes : les données déjà enregistrées sont ainsi conservées.
+
+## Sauvegardes et confidentialité
+
+`src/services/autoBackup.ts` garde une copie par jour d'utilisation (les 7 dernières) dans l'espace privé de
+l'application, et dans un dossier Android si l'utilisateur en choisit un. L'état actuel est aussi copié juste avant
+chaque restauration. Une application vide n'écrit jamais de copie, et une installation ne touche qu'à ses propres fichiers.
+
+L'application n'a pas la permission d'accéder à internet (`blockedPermissions` dans `app.json`). Pour
+`npm run android`, qui a besoin du réseau pour charger le code, retirer provisoirement `INTERNET` et
+`ACCESS_NETWORK_STATE` de cette liste.
+
+## Réglages
+
+`src/features/settings/preferences.ts` contient toutes les préférences, leurs valeurs par défaut et leur contrôle à la
+lecture. Pour en ajouter une : l'écrire là, puis une ligne dans la section de réglages concernée.
 
 ## Sons
 

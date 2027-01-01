@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming,
 } from 'react-native-reanimated';
@@ -7,6 +7,7 @@ import Animated, {
 import { AppText } from '@/components/AppText';
 import { IconButton } from '@/components/Button';
 import { Icon, type IconName } from '@/components/Icon';
+import { SwitchRow } from '@/components/ListRow';
 import { Slider } from '@/components/Slider';
 import { useMutation, useQuery } from '@/hooks/useData';
 import { playAmbience, setAmbienceVolume, updateSoundscape, useSoundscape } from '@/services/soundscape';
@@ -193,46 +194,7 @@ function Bar({ duration, rest, calm }: { duration: number; rest: number; calm: b
   return <Animated.View style={[styles.bar, animated]} />;
 }
 
-interface SwitchRowProps {
-  icon: IconName;
-  label: string;
-  detail?: string;
-  value: boolean;
-  onChange: (value: boolean) => void;
-}
-
-function SwitchRow({ icon, label, detail, value, onChange }: SwitchRowProps) {
-  return (
-    <Pressable
-      accessibilityRole="switch"
-      accessibilityLabel={label}
-      aria-checked={value}
-      onPress={() => onChange(!value)}
-      style={({ pressed }) => [styles.switchRow, pressed && styles.pressed]}
-    >
-      <Icon name={icon} size={19} color={value ? colors.text : colors.textFaint} />
-      <View style={styles.flex}>
-        <AppText variant="label">{label}</AppText>
-        {detail && (
-          <AppText variant="caption" muted>
-            {detail}
-          </AppText>
-        )}
-      </View>
-      {/* Toute la ligne est le bouton : l'interrupteur ne fait que montrer l'état. */}
-      <View pointerEvents="none" importantForAccessibility="no-hide-descendants" aria-hidden>
-        <Switch
-          value={value}
-          trackColor={{ true: colors.accentFill, false: colors.pressed }}
-          thumbColor={value ? colors.onAccent : colors.textMuted}
-        />
-      </View>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   panel: { gap: spacing.sm },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.lg },
   tile: {
@@ -257,7 +219,6 @@ const styles = StyleSheet.create({
   percent: { width: 48, textAlign: 'right' },
   hint: { paddingHorizontal: spacing.lg },
   failed: { paddingHorizontal: spacing.lg, color: colors.warning },
-  switchRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
   pill: {
     minHeight: 48,
     maxWidth: '100%',

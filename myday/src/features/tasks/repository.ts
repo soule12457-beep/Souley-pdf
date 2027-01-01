@@ -51,6 +51,9 @@ const SELECT = `SELECT t.id, t.title, t.notes, t.priority, t.due_date, t.due_tim
 const OPEN_ORDER = `ORDER BY t.due_date IS NULL, t.due_date, t.due_time IS NULL, t.due_time,
   t.priority DESC, t.id`;
 
+/** Nombre de tâches terminées affichées, pour garder une liste rapide après des années d'utilisation. */
+export const DONE_LIMIT = 200;
+
 export function listTasks(db: Db, filter: TaskFilter, today: string): Promise<Task[]> {
   switch (filter) {
     case 'today': // Les tâches en retard restent visibles tant qu'elles ne sont pas faites.
@@ -60,7 +63,7 @@ export function listTasks(db: Db, filter: TaskFilter, today: string): Promise<Ta
     case 'undated':
       return db.getAllAsync<Task>(`${SELECT} WHERE t.completed_at IS NULL AND t.due_date IS NULL ${OPEN_ORDER}`);
     case 'done':
-      return db.getAllAsync<Task>(`${SELECT} WHERE t.completed_at IS NOT NULL ORDER BY t.completed_at DESC LIMIT 200`);
+      return db.getAllAsync<Task>(`${SELECT} WHERE t.completed_at IS NOT NULL ORDER BY t.completed_at DESC LIMIT ${DONE_LIMIT}`);
   }
 }
 
@@ -124,6 +127,16 @@ export function listTasksOfDay(db: Db, day: string): Promise<Task[]> {
   return db.getAllAsync<Task>(
     `${SELECT} WHERE t.due_date = ? ORDER BY t.due_time IS NULL, t.due_time, t.priority DESC, t.id`,
     day,
+  );
+}
+
+/** Tâches datées entre deux jours inclus, dans l'ordre des jours puis des heures. */
+export function listTasksBetween(db: Db, from: string, to: string): Promise<Task[]> {
+  return db.getAllAsync<Task>(
+    `${SELECT} WHERE t.due_date BETWEEN ? AND ?
+     ORDER BY t.due_date, t.due_time IS NULL, t.due_time, t.priority DESC, t.id`,
+    from,
+    to,
   );
 }
 

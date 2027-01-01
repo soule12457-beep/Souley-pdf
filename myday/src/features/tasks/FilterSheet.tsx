@@ -15,6 +15,11 @@ const PRIORITIES = [
   { value: 2, label: 'Haute', color: colors.danger },
 ] as const;
 
+const SORTS = [
+  { value: 'date', label: 'Par date' },
+  { value: 'priority', label: 'Par priorité' },
+] as const;
+
 interface FilterSheetProps {
   visible: boolean;
   onClose: () => void;
@@ -23,7 +28,7 @@ interface FilterSheetProps {
   onChange: (value: TaskCriteria) => void;
 }
 
-/** Filtre par priorité et par projet. Le résultat change tout de suite derrière le panneau. */
+/** Tri, puis filtre par priorité et par projet. Le résultat change tout de suite derrière le panneau. */
 export function FilterSheet({ visible, onClose, value, projects, onChange }: FilterSheetProps) {
   const projectOptions = [
     { value: null, label: 'Tous' },
@@ -31,9 +36,13 @@ export function FilterSheet({ visible, onClose, value, projects, onChange }: Fil
     { value: 0, label: 'Sans projet' },
   ];
   return (
-    <Sheet visible={visible} onClose={onClose} title="Filtrer les tâches">
+    <Sheet visible={visible} onClose={onClose} title="Trier et filtrer">
       <View style={styles.content}>
         <AppText variant="label" muted>
+          Ordre
+        </AppText>
+        <ChipGroup align="left" options={SORTS} value={value.sort} onChange={(sort) => onChange({ ...value, sort })} />
+        <AppText variant="label" muted style={styles.next}>
           Priorité
         </AppText>
         <ChipGroup
@@ -60,7 +69,7 @@ export function FilterSheet({ visible, onClose, value, projects, onChange }: Fil
             variant="secondary"
             label="Effacer"
             disabled={!isFiltering(value)}
-            onPress={() => onChange(NO_CRITERIA)}
+            onPress={() => onChange({ ...NO_CRITERIA, sort: value.sort })}
             style={styles.action}
           />
           <Button label="Afficher" onPress={onClose} style={styles.action} />
