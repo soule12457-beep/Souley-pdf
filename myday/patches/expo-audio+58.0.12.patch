@@ -1,0 +1,112 @@
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt
+index fb2d0b5..56aa561 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt
+@@ -37,6 +37,8 @@ class AudioPlayer(
+     .setLooper(context.mainLooper)
+     .setAudioAttributes(AudioAttributes.DEFAULT, false)
+     .setHandleAudioBecomingNoisy(true)
++    // MyDay: keep the CPU awake while playing with the screen off.
++    .setWakeMode(C.WAKE_MODE_LOCAL)
+     .setSeekForwardIncrementMs(SEEK_JUMP_INTERVAL_MS)
+     .setSeekBackIncrementMs(SEEK_JUMP_INTERVAL_MS)
+     .apply {
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
+index 53c36f7..40e031f 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
+@@ -33,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.cancel
++import kotlinx.coroutines.delay
+ import kotlinx.coroutines.isActive
+ import kotlinx.coroutines.launch
+ import java.lang.ref.WeakReference
+@@ -48,6 +49,7 @@ class AudioControlsService : MediaSessionService() {
+   private var currentPlayable: LockScreenPlayable? = null
+   private var currentOptions: AudioLockScreenOptions? = null
+   private val scope = CoroutineScope(Dispatchers.IO)
++  private var pendingNotification: Job? = null
+   private var currentArtworkUrl: URL? = null
+   private var currentArtwork: Bitmap? = null
+   private var artworkLoadJob: Job? = null
+@@ -220,18 +222,18 @@ class AudioControlsService : MediaSessionService() {
+ 
+       builder.addAction(
+         NotificationCompat.Action(
+-          if (session.player.isPlaying) {
++          if (session.player.playWhenReady) {
+             androidx.media3.session.R.drawable.media3_icon_pause
+           } else {
+             androidx.media3.session.R.drawable.media3_icon_play
+           },
+-          if (session.player.isPlaying) {
++          if (session.player.playWhenReady) {
+             "Pause"
+           } else {
+             "Play"
+           },
+           buildActionPendingIntent(
+-            if (session.player.isPlaying) {
++            if (session.player.playWhenReady) {
+               ACTION_PAUSE
+             } else {
+               ACTION_PLAY
+@@ -363,8 +365,13 @@ class AudioControlsService : MediaSessionService() {
+       postOrStartForegroundNotificationNow(startInForeground = true)
+       return
+     }
++    // MyDay: a buffering player must not rebuild the notification many times per second.
++    if (pendingNotification?.isActive == true) {
++      return
++    }
+     appContext?.let {
+-      it.mainQueue.launch {
++      pendingNotification = it.mainQueue.launch {
++        delay(NOTIFICATION_INTERVAL_MS)
+         postOrStartForegroundNotificationNow(startInForeground = false)
+       }
+     } ?: postOrStartForegroundNotificationNow(startInForeground = false)
+@@ -470,7 +477,7 @@ class AudioControlsService : MediaSessionService() {
+         mediaSession = session
+         sessionMetadataPlayer = sessionPlayer
+ 
+-        updateSessionCustomLayout(playable.player.isPlaying)
++        updateSessionCustomLayout(playable.player.playWhenReady)
+ 
+         postOrStartForegroundNotification(startInForeground = true)
+ 
+@@ -549,7 +556,7 @@ class AudioControlsService : MediaSessionService() {
+         mediaSession = session
+         sessionMetadataPlayer = sessionPlayer
+ 
+-        updateSessionCustomLayout(playable.player.isPlaying)
++        updateSessionCustomLayout(playable.player.playWhenReady)
+         postOrStartForegroundNotification(startInForeground = false)
+       }
+     } else {
+@@ -659,12 +666,9 @@ class AudioControlsService : MediaSessionService() {
+ 
+   private fun addPlayerListener(playable: LockScreenPlayable) {
+     val listener = object : Player.Listener {
+-      override fun onIsPlayingChanged(isPlaying: Boolean) {
+-        updateSessionCustomLayout(isPlaying)
+-        postOrStartForegroundNotification(startInForeground = false)
+-      }
+-
+-      override fun onPlaybackStateChanged(playbackState: Int) {
++      // MyDay: follow the requested state, not every buffering blip.
++      override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
++        updateSessionCustomLayout(playWhenReady)
+         postOrStartForegroundNotification(startInForeground = false)
+       }
+     }
+@@ -684,6 +688,7 @@ class AudioControlsService : MediaSessionService() {
+   }
+ 
+   companion object {
++    private const val NOTIFICATION_INTERVAL_MS = 500L
+     private const val CHANNEL_ID = "expo_audio_channel"
+     private const val ACTION_PLAY = "expo.modules.audio.action.PLAY"
+     private const val ACTION_PAUSE = "expo.modules.audio.action.PAUSE"

@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.souley.myday'
+version = '1.0.0'
+
+android {
+  namespace "com.souley.myday.livetimer"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // 1.17 apporte les notifications en direct d'Android 16 (setRequestPromotedOngoing).
+  implementation 'androidx.core:core:1.17.0'
+}
