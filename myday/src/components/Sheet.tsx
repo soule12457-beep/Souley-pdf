@@ -20,7 +20,7 @@ interface SheetProps {
 }
 
 /** Glissement ou vitesse à partir desquels le panneau se ferme. */
-const CLOSE_DISTANCE = 80;
+const CLOSE_DISTANCE = 60;
 const CLOSE_VELOCITY = 900;
 
 /** Panneau qui monte du bas de l'écran. Se ferme avec Retour, en touchant à côté ou en tirant son en-tête. */

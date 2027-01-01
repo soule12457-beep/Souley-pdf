@@ -37,6 +37,8 @@ const KINDS = [
   { value: 'event', label: 'Événement' },
 ] as const;
 
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
 type Panel = 'color' | 'duration' | 'date' | 'time' | 'end' | 'repeat' | 'reminder' | 'priority' | 'project';
 /** Choix faits à la main ; ils passent avant ce qui est reconnu dans le texte. */
 type Manual = Partial<Pick<TaskInput, 'due_date' | 'due_time' | 'reminder_minutes' | 'priority' | 'project_id' | 'duration'>> & {
@@ -60,7 +62,7 @@ export default function QuickAddScreen() {
   const keyboard = useKeyboardVisible();
   const today = useToday();
   // Les raccourcis de l'icône ne connaissent pas la date : ils disent « today ».
-  const givenDay = params.day === 'today' ? today : (params.day ?? null);
+  const givenDay = params.day && !DAY_KEY.test(params.day) ? today : (params.day ?? null);
   const mutate = useMutation();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const projects = (useQuery(listProjects) ?? []).filter((project) => project.completed_at === null);
