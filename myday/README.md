@@ -48,6 +48,15 @@ modules/         code Android propre à MyDay
 Pour modifier la structure de la base, ajouter une migration à la fin de `src/database/migrations.ts`
 sans toucher aux précédentes : les données déjà enregistrées sont ainsi conservées.
 
+## Événements
+
+Tous les événements ont la même couleur, `eventTone` dans `src/theme/index.ts`, tirée de l'accent de l'application.
+La colonne `color` des événements n'est plus affichée ; elle est conservée pour ne rien perdre des anciennes données.
+
+`src/utils/recurrence.ts` contient les rythmes de répétition (`days:1010000` = lundi et mercredi). Une série est une
+seule ligne ; un jour retiré ou déplacé est noté dans `event_exceptions`.
+`src/features/agenda/EventDrag.tsx` gère le déplacement par appui long dans les vues Jour et Semaine.
+
 ## Sauvegardes et confidentialité
 
 `src/services/autoBackup.ts` garde une copie par jour d'utilisation (les 7 dernières) dans l'espace privé de

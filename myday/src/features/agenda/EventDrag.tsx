@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   measure, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useFrameCallback, useScrollOffset,
@@ -19,9 +19,15 @@ import type { AgendaEvent, Move } from './repository';
 
 /** Appui assez long pour ne gêner ni l'ouverture d'un événement, ni le défilement, ni le changement de semaine. */
 const HOLD_MS = 320;
-/** Près du bord, l'agenda défile pour atteindre les heures cachées. */
-const EDGE = 64;
-const SCROLL_STEP = 7;
+/** Près du bord, l'agenda défile pour atteindre les heures cachées, de plus en plus vite vers l'extérieur. */
+const EDGE = 56;
+const MAX_SCROLL_STEP = 7;
+
+/**
+ * Passe devant les voisins. Sur Android, changer `zIndex` pendant le geste replace la vue dans l'écran,
+ * ce qui annule le toucher en cours : l'élévation, elle, ne change que l'ordre de dessin.
+ */
+export const IN_FRONT: ViewStyle = Platform.OS === 'android' ? { elevation: 8, shadowColor: 'transparent' } : { zIndex: 10 };
 
 /** Enregistre le déplacement ; `false` si l'utilisateur y renonce. */
 export type OnMove = (event: AgendaEvent, to: Move) => Promise<boolean>;
@@ -42,8 +48,11 @@ export function useDragGrid() {
     const y = finger.get();
     const box = y < 0 ? null : measure(scroll);
     if (!box) return;
-    const step = y < box.pageY + EDGE ? -SCROLL_STEP : y > box.pageY + box.height - EDGE ? SCROLL_STEP : 0;
-    if (step !== 0) scrollTo(scroll, 0, Math.max(0, scrollY.get() + step), false);
+    const above = box.pageY + EDGE - y;
+    const below = y - (box.pageY + box.height - EDGE);
+    const depth = Math.min(1, Math.max(above, below, 0) / EDGE);
+    const step = (above > below ? -1 : 1) * depth * MAX_SCROLL_STEP;
+    if (depth > 0) scrollTo(scroll, 0, Math.max(0, scrollY.get() + step), false);
   }, false);
   useEffect(() => edges.setActive(moving), [edges, moving]);
 
@@ -208,7 +217,7 @@ export function DraggableEvent({
 
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View style={[styles.slot, style, isMoving && styles.above, animated]}>
+      <Animated.View style={[styles.slot, style, isMoving && IN_FRONT, animated]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${event.title}, ${formatEventTime(event)}`}
@@ -239,7 +248,6 @@ export function DragPreview({ event, today }: { event: AgendaEvent | null; today
 
 const styles = StyleSheet.create({
   slot: { position: 'absolute' },
-  above: { zIndex: 10 },
   press: { flex: 1 },
   pressed: { opacity: 0.7 },
   previewArea: { position: 'absolute', top: spacing.sm, left: 0, right: 0, alignItems: 'center', zIndex: 20 },

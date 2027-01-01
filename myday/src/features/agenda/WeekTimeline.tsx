@@ -10,7 +10,7 @@ import { useMinute } from '@/hooks/useToday';
 import { colors, eventTone, radius, spacing } from '@/theme';
 import { formatDayLong, fromMinutes, toMinutes, WEEKDAY_INITIALS, type DayKey } from '@/utils/dates';
 
-import { DragPreview, DraggableEvent, useDragGrid, type OnMove } from './EventDrag';
+import { DragPreview, DraggableEvent, IN_FRONT, useDragGrid, type OnMove } from './EventDrag';
 import { eventHref, formatEventTime } from './EventRow';
 import { layoutDay } from './layout';
 import type { AgendaEvent } from './repository';
@@ -157,11 +157,12 @@ export function WeekTimeline({ days, today, events, tasks, onOpenDay, onMove }: 
               {columns.map(({ day, slots }) => (
                 <View
                   key={day}
+                  collapsable={false}
                   style={[
                     styles.column,
                     day === today && styles.todayColumn,
                     // L'événement déplacé passe devant les autres jours.
-                    grid.origin === day && styles.above,
+                    grid.origin === day && IN_FRONT,
                   ]}
                 >
                   <Pressable
@@ -270,7 +271,6 @@ const styles = StyleSheet.create({
   hourLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   columns: { ...StyleSheet.absoluteFill, left: LABEL_WIDTH, right: spacing.sm, flexDirection: 'row' },
   column: { flex: 1, minWidth: 0, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
-  above: { zIndex: 10 },
   todayColumn: { backgroundColor: 'rgba(168, 152, 250, 0.05)' },
   slot: {
     position: 'absolute',
