@@ -32,9 +32,10 @@ export function fromDayKey(day: DayKey, time = '00:00'): Date {
 }
 
 export function addDays(day: DayKey, count: number): DayKey {
-  const date = fromDayKey(day);
-  date.setDate(date.getDate() + count);
-  return toDayKey(date);
+  // Calcul en temps universel : pas de changement d'heure à traverser, et bien plus rapide (les séries
+  // d'habitudes l'appellent des milliers de fois).
+  const date = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8)) + count));
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 }
 
 /** Rang du jour dans la semaine : 0 = lundi … 6 = dimanche. */

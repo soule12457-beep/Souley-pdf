@@ -74,7 +74,7 @@ export default function QuickAddScreen() {
     keepText(next);
     setText(next);
   };
-  const parsed = parseQuickTask(text, today, isEvent ? new Set([...ignored, 'priority' as const]) : ignored);
+  const parsed = parseQuickTask(text, today, isEvent ? new Set([...ignored, 'priority' as const]) : ignored, isEvent);
   const dueTime = manual.due_time !== undefined ? manual.due_time : parsed.time;
   const defaultDay = noDefaultDay ? null : (params.day ?? null);
   const chosenDate =
@@ -85,9 +85,13 @@ export default function QuickAddScreen() {
   const repeat = dueDate ? parsed.repeat : null;
   const reminder = dueDate && dueTime ? (manual.reminder_minutes !== undefined ? manual.reminder_minutes : defaultReminder) : null;
   const project = projects.find((item) => item.id === manual.project_id);
-  const eventRepeat = manual.repeat !== undefined ? manual.repeat : parsed.repeat;
+  const eventRepeat = manual.repeat !== undefined ? manual.repeat : (parsed.days ?? parsed.repeat);
   const endTime =
-    dueTime && (manual.end_time !== undefined ? manual.end_time : endAfter(dueTime, preferences?.eventMinutes ?? 60));
+    dueTime && (manual.end_time !== undefined
+      ? manual.end_time
+      : manual.due_time === undefined && parsed.end
+        ? parsed.end
+        : endAfter(dueTime, preferences?.eventMinutes ?? 60));
   const invalidEnd = isEvent && Boolean(dueTime && endTime && toMinutes(endTime) <= toMinutes(dueTime));
   const canSave = !busy && parsed.title !== '' && !invalidEnd && preferences !== undefined;
 

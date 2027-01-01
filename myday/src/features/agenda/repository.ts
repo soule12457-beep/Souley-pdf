@@ -1,7 +1,7 @@
 import type { Db } from '@/database/types';
 import { addDays, fromMinutes, toMinutes, type DayKey } from '@/utils/dates';
 import {
-  daysOf, moveException, moveRepeat, occurrenceFrom, occurrencesBetween, seriesStart, type Repeat, type Series,
+  daysOf, moveException, moveRepeat, moveUntil, occurrenceFrom, occurrencesBetween, seriesStart, type Repeat, type Series,
 } from '@/utils/recurrence';
 
 export interface AgendaEvent {
@@ -203,15 +203,21 @@ export async function saveSeries(
       day: seriesStart(old, occurrence, input.day, input.repeat),
       repeat: input.repeat,
     };
+    const moved = input.day !== occurrence;
+    // Une date de fin que l'utilisateur vient de changer est respectée telle quelle.
+    const until =
+      moved && input.repeat_until && input.repeat_until === saved.repeat_until &&
+      moveRepeat(old.repeat, occurrence, input.day) === next.repeat
+        ? moveUntil(old, next, input.repeat_until)
+        : input.repeat_until;
     const removed = await listExceptions(db, id);
-    await saveEvent(db, id, { ...input, day: next.day }, now);
+    await saveEvent(db, id, { ...input, day: next.day, repeat_until: until }, now);
     await db.runAsync('DELETE FROM event_exceptions WHERE event_id = ?', id);
-    for (const day of removed) {
-      await db.runAsync(
-        'INSERT OR IGNORE INTO event_exceptions (event_id, day) VALUES (?, ?)',
-        id,
-        moveException(old, next, occurrence, input.day, day),
-      );
+    for (const removedDay of removed) {
+      const day = moveException(old, next, occurrence, input.day, removedDay);
+      // L'occurrence déplacée doit se voir à l'arrivée, même sur un jour retiré auparavant.
+      if (moved && day === input.day) continue;
+      await db.runAsync('INSERT OR IGNORE INTO event_exceptions (event_id, day) VALUES (?, ?)', id, day);
     }
   });
 }
@@ -253,9 +259,8 @@ export async function moveEvent(
   if (!saved.repeat) await saveEvent(db, event.id, input, now);
   else if (scope === 'one') undo.created = await detachOccurrence(db, event.id, event.day, input, now);
   else {
-    const until = saved.repeat_until && saved.repeat_until < to.day ? to.day : saved.repeat_until;
     const repeat = moveRepeat(saved.repeat, event.day, to.day);
-    await saveSeries(db, event.id, event.day, { ...input, repeat, repeat_until: until }, now);
+    await saveSeries(db, event.id, event.day, { ...input, repeat }, now);
   }
   return undo;
 }

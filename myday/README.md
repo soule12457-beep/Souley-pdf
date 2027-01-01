@@ -55,6 +55,7 @@ La colonne `color` des événements n'est plus affichée ; elle est conservée p
 
 `src/utils/recurrence.ts` contient les rythmes de répétition (`days:1010000` = lundi et mercredi). Une série est une
 seule ligne ; un jour retiré ou déplacé est noté dans `event_exceptions`.
+`src/features/tasks/quickParse.ts` lit les phrases en français ; `audit.test.ts` liste celles qui doivent être comprises.
 `src/features/agenda/EventDrag.tsx` gère le déplacement par appui long dans les vues Jour et Semaine.
 
 ## Sauvegardes et confidentialité

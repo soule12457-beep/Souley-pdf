@@ -12,7 +12,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AppText } from '@/components/AppText';
@@ -106,6 +106,12 @@ function Navigator() {
     setupNotifications()
       .then(() => syncReminders(db))
       .catch((error: unknown) => console.warn('Notifications indisponibles', error));
+    // Android peut garder l'application en mémoire plusieurs jours : les rappels programmés d'avance
+    // (séries, résumés) sont prolongés à chaque retour, et suivent un changement d'heure ou de fuseau.
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void syncReminders(db);
+    });
+    return () => subscription.remove();
   }, [db]);
 
   return (

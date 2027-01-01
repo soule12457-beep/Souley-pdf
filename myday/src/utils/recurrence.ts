@@ -103,6 +103,9 @@ export interface Series {
   repeat: Repeat;
 }
 
+/** Décalage entre deux jours de la semaine, dans le sens du déplacement : de dimanche au mercredi suivant, +3. */
+const weekShift = (from: DayKey, to: DayKey) => daysBetween(from, to) % 7;
+
 /** Série de jours dont celui de `from` passe à `to` ; inchangée si l'arrivée en fait déjà partie. */
 export function moveRepeat(repeat: Repeat, from: DayKey, to: DayKey): Repeat {
   const days = daysOf(repeat);
@@ -122,7 +125,11 @@ export function seriesStart(old: Series, occurrence: DayKey, to: DayKey, repeat:
   if (daysOf(repeat)) {
     // Un jour coché remplacé par un autre garde le début ; sinon, déplacer la première occurrence le change.
     const restarts = isFirst && (repeat === old.repeat || daysBetween(occurrence, to) >= 7);
-    return to < old.day || restarts ? to : old.day;
+    if (to < old.day || restarts) return to;
+    // Le premier jour recule avec les autres : sinon la première occurrence serait perdue.
+    const shift = weekShift(occurrence, to);
+    const leads = repeat !== old.repeat && weekdayIndex(old.day) === weekdayIndex(occurrence);
+    return leads && shift < 0 && moveRepeat(old.repeat, occurrence, to) === repeat ? addDays(old.day, shift) : old.day;
   }
   if (isFirst || to < old.day) return repeat === old.repeat && !isFirst ? shiftStart(old, occurrence, to, repeat) : to;
   if (repeat === old.repeat) return occurrence === to ? old.day : shiftStart(old, occurrence, to, repeat);
@@ -146,11 +153,24 @@ function shiftStart(old: Series, occurrence: DayKey, to: DayKey, repeat: Repeat)
 /** Faux si le mois d'arrivée est trop court : commencer le 28 ferait oublier que la série tombe le 31. */
 const sameDate = (day: DayKey, months: number) => shiftMonths(day, months).slice(8) === day.slice(8);
 
+/** Dernier jour d'une série déplacée : reculé s'il le faut pour garder autant d'occurrences qu'avant. */
+export function moveUntil(old: Series, next: Series, until: DayKey): DayKey {
+  // Une série « tous les jours » garde ses jours : seul son début a pu changer.
+  if (daysOf(next.repeat) && next.repeat === old.repeat) return until;
+  let left = occurrencesBetween(old.day, old.repeat, old.day, until).length;
+  let day = occurrenceFrom(next.day, next.repeat, next.day);
+  while (left > 1 && day < NEVER) {
+    day = occurrenceFrom(next.day, next.repeat, addDays(day, 1));
+    left -= 1;
+  }
+  return left === 1 && day > until && day < NEVER ? day : until;
+}
+
 /** Jour retiré d'une série, suivi dans la série modifiée : il ne doit pas réapparaître. */
 export function moveException(old: Series, next: Series, occurrence: DayKey, to: DayKey, day: DayKey): DayKey {
   if (occurrence === to) return day;
   if (daysOf(next.repeat)) {
-    const shift = weekdayIndex(to) - weekdayIndex(occurrence);
+    const shift = weekShift(occurrence, to);
     return next.repeat !== old.repeat && weekdayIndex(day) === weekdayIndex(occurrence) ? addDays(day, shift) : day;
   }
   if (next.repeat !== old.repeat) return day;

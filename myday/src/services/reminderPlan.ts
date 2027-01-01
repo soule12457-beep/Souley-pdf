@@ -69,17 +69,21 @@ export async function planReminders(db: Db, now: number): Promise<PlannedReminde
   const today = toDayKey(new Date(now));
   const preferences = await getPreferences(db);
   const snoozed = await getSnoozed(db);
+  // Un rappel reporté peut concerner un jour passé : reporté à 23 h 55, il sonne le lendemain.
+  const waiting = Object.keys(snoozed).filter((key) => snoozed[key]! > now);
+  const from = waiting.length > 0 ? '' : today;
+  const firstDay = waiting.flatMap((key) => /\d{4}-\d{2}-\d{2}$/.exec(key)?.[0] ?? []).sort()[0] ?? today;
   const tasks = !preferences.notifyTasks ? [] : await db.getAllAsync<Omit<DatedRow, 'key' | 'params'>>(
     `SELECT id, title, due_date AS day, due_time AS time, reminder_minutes FROM tasks
      WHERE completed_at IS NULL AND due_date >= ? AND due_time IS NOT NULL AND reminder_minutes IS NOT NULL`,
-    today,
+    from,
   );
   const singles = !preferences.notifyEvents ? [] : await db.getAllAsync<Omit<DatedRow, 'key' | 'params'>>(
     `SELECT id, title, day, start_time AS time, reminder_minutes FROM events
      WHERE repeat IS NULL AND day >= ? AND start_time IS NOT NULL AND reminder_minutes IS NOT NULL`,
-    today,
+    from,
   );
-  const upcoming = preferences.notifyEvents ? await listEventsBetween(db, today, addDays(today, REPEAT_DAYS)) : [];
+  const upcoming = preferences.notifyEvents ? await listEventsBetween(db, firstDay < today ? firstDay : today, addDays(today, REPEAT_DAYS)) : [];
   const repeated = upcoming.flatMap((event) =>
     event.repeat && event.start_time && event.reminder_minutes !== null
       ? [{ ...event, time: event.start_time, reminder_minutes: event.reminder_minutes }]
