@@ -1,15 +1,17 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, type ComponentRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { AppText } from '@/components/AppText';
 import { FAB_SPACE } from '@/components/Fab';
 import { Icon } from '@/components/Icon';
 import type { Task } from '@/features/tasks/repository';
 import { useMinute } from '@/hooks/useToday';
-import { colors, radius, spacing, tint } from '@/theme';
+import { colors, eventTone, radius, spacing } from '@/theme';
 import { fromMinutes, toMinutes, type DayKey } from '@/utils/dates';
 
+import { DragPreview, DraggableEvent, useDragGrid, type OnMove } from './EventDrag';
 import { eventHref, formatEventTime } from './EventRow';
 import { layoutDay } from './layout';
 import type { AgendaEvent } from './repository';
@@ -26,12 +28,14 @@ interface DayTimelineProps {
   today: DayKey;
   events: AgendaEvent[];
   tasks: Task[];
+  onMove: OnMove;
 }
 
-/** Journée heure par heure. Toucher une heure libre crée un événement à ce moment. */
-export function DayTimeline({ day, today, events, tasks }: DayTimelineProps) {
+/** Journée heure par heure. Toucher une heure libre crée un événement, maintenir un événement le déplace. */
+export function DayTimeline({ day, today, events, tasks, onMove }: DayTimelineProps) {
   const router = useRouter();
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const grid = useDragGrid();
+  const { scroll } = grid;
   const now = toMinutes(useMinute());
   const items: Item[] = [
     ...events.map((event) => ({ kind: 'event' as const, ...event })),
@@ -49,7 +53,7 @@ export function DayTimeline({ day, today, events, tasks }: DayTimelineProps) {
   });
   useEffect(() => {
     scroll.current?.scrollTo({ y: Math.max(0, (initialTarget.current / 60) * HOUR_HEIGHT), animated: false });
-  }, [day]);
+  }, [day, scroll]);
 
   return (
     <View style={styles.root}>
@@ -62,7 +66,7 @@ export function DayTimeline({ day, today, events, tasks }: DayTimelineProps) {
                 accessibilityRole="button"
                 accessibilityLabel={`${item.title}, sans heure`}
                 onPress={() => router.push(item.kind === 'event' ? eventHref(item) : taskHref(item))}
-                style={[styles.untimedItem, item.kind === 'event' && { backgroundColor: tint(item.color, 0.2) }]}>
+                style={[styles.untimedItem, item.kind === 'event' && styles.eventFill]}>
                 {item.kind === 'task' && <TaskIcon task={item} />}
                 <AppText variant="caption" numberOfLines={1} style={isDone(item) && styles.done}>
                   {item.title}
@@ -72,71 +76,84 @@ export function DayTimeline({ day, today, events, tasks }: DayTimelineProps) {
           </ScrollView>
         </View>
       )}
-      <ScrollView ref={scroll} contentContainerStyle={styles.content}>
-        {HOURS.map((hour) => (
-          <Pressable
-            key={hour}
-            accessibilityRole="button"
-            accessibilityLabel={`Ajouter un événement à ${fromMinutes(hour * 60)}`}
-            onPress={() => router.push({ pathname: '/event-form', params: { day, time: fromMinutes(hour * 60) } })}
-            style={({ pressed }) => [styles.hour, pressed && styles.hourPressed]}>
-            <AppText variant="caption" tabular style={styles.hourLabel}>
-              {fromMinutes(hour * 60)}
-            </AppText>
-            <View style={styles.hourLine} />
-          </Pressable>
-        ))}
-        <View pointerEvents="box-none" style={styles.slots}>
-          {slots.map(({ item, start, end, column, columns }) => {
-            const color = item.kind === 'event' ? item.color : colors.textMuted;
-            const height = ((end - start) / 60) * HOUR_HEIGHT - 2;
-            const compact = height < 44;
-            return (
-              <Pressable
-                key={`${item.kind}-${item.id}`}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.title}, ${item.kind === 'event' ? formatEventTime(item) : item.start_time}`}
-                onPress={() => router.push(item.kind === 'event' ? eventHref(item) : taskHref(item))}
-                style={({ pressed }) => [
-                  styles.slot,
-                  compact && styles.slotCompact,
-                  {
-                    top: (start / 60) * HOUR_HEIGHT + 1,
-                    height,
-                    left: `${(column / columns) * 100}%`,
-                    width: `${100 / columns}%`,
-                  },
-                  pressed && styles.slotPressed,
-                ]}>
-                <View style={[styles.slotFill, item.kind === 'event' ? { backgroundColor: tint(color, 0.22) } : styles.taskFill]} />
-                {item.kind === 'event' ? (
-                  <View style={[styles.slotBar, { backgroundColor: color }]} />
-                ) : (
-                  <TaskIcon task={item} />
-                )}
-                <View style={styles.slotText}>
-                  <AppText variant="label" numberOfLines={compact ? 1 : 2} style={isDone(item) && styles.done}>
-                    {item.title}
-                  </AppText>
-                  {!compact && (
-                    <AppText variant="caption" muted tabular numberOfLines={1}>
-                      {item.kind === 'event'
-                        ? [formatEventTime(item), item.location].filter(Boolean).join(' · ')
-                        : item.start_time}
+      <View style={styles.root}>
+        <Animated.ScrollView ref={scroll} contentContainerStyle={styles.content}>
+          {HOURS.map((hour) => (
+            <Pressable
+              key={hour}
+              accessibilityRole="button"
+              accessibilityLabel={`Ajouter un événement à ${fromMinutes(hour * 60)}`}
+              onPress={() => router.push({ pathname: '/event-form', params: { day, time: fromMinutes(hour * 60) } })}
+              style={({ pressed }) => [styles.hour, pressed && styles.hourPressed]}>
+              <AppText variant="caption" tabular style={styles.hourLabel}>
+                {fromMinutes(hour * 60)}
+              </AppText>
+              <View style={styles.hourLine} />
+            </Pressable>
+          ))}
+          <View pointerEvents="box-none" style={styles.slots}>
+            {slots.map(({ item, start, end, column, columns }) => {
+              const height = ((end - start) / 60) * HOUR_HEIGHT - 2;
+              const compact = height < 44;
+              const place = {
+                top: (start / 60) * HOUR_HEIGHT + 1,
+                height,
+                left: `${(column / columns) * 100}%`,
+                width: `${100 / columns}%`,
+              } as const;
+              const content = (
+                <View style={[styles.slot, compact && styles.slotCompact]}>
+                  <View style={[styles.slotFill, item.kind === 'event' ? styles.eventFill : styles.taskFill]} />
+                  {item.kind === 'event' ? <View style={styles.slotBar} /> : <TaskIcon task={item} />}
+                  <View style={styles.slotText}>
+                    <AppText variant="label" numberOfLines={compact ? 1 : 2} style={isDone(item) && styles.done}>
+                      {item.title}
                     </AppText>
-                  )}
+                    {!compact && (
+                      <AppText variant="caption" muted tabular numberOfLines={1}>
+                        {item.kind === 'event'
+                          ? [formatEventTime(item), item.location].filter(Boolean).join(' · ')
+                          : item.start_time}
+                      </AppText>
+                    )}
+                  </View>
                 </View>
-              </Pressable>
-            );
-          })}
-        </View>
-        {day === today && (
-          <View pointerEvents="none" style={[styles.now, { top: TOP + (now / 60) * HOUR_HEIGHT - 4 }]}>
-            <View style={styles.nowDot} />
-            <View style={styles.nowLine} />
+              );
+              return item.kind === 'event' ? (
+                <DraggableEvent
+                  key={`event-${item.id}`}
+                  event={item}
+                  grid={grid}
+                  hourHeight={HOUR_HEIGHT}
+                  days={[day]}
+                  dayWidth={0}
+                  onMove={onMove}
+                  style={place}
+                >
+                  {content}
+                </DraggableEvent>
+              ) : (
+                <Pressable
+                  key={`task-${item.id}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.title}, ${item.start_time}`}
+                  onPress={() => router.push(taskHref(item))}
+                  style={({ pressed }) => [styles.taskSlot, place, pressed && styles.slotPressed]}
+                >
+                  {content}
+                </Pressable>
+              );
+            })}
           </View>
-        )}
-      </ScrollView>
+          {day === today && (
+            <View pointerEvents="none" style={[styles.now, { top: TOP + (now / 60) * HOUR_HEIGHT - 4 }]}>
+              <View style={styles.nowDot} />
+              <View style={styles.nowLine} />
+            </View>
+          )}
+        </Animated.ScrollView>
+        <DragPreview event={grid.preview} today={today} />
+      </View>
     </View>
   );
 }
@@ -169,12 +186,14 @@ const styles = StyleSheet.create({
   hourLabel: { width: LABEL_WIDTH, marginTop: -9, paddingRight: 10, textAlign: 'right', color: colors.textFaint },
   hourLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   slots: { position: 'absolute', top: TOP, bottom: 0, left: LABEL_WIDTH, right: spacing.lg },
-  slot: { position: 'absolute', flexDirection: 'row', gap: spacing.sm, paddingVertical: 7, paddingLeft: 7, paddingRight: spacing.sm },
+  taskSlot: { position: 'absolute' },
+  slot: { flex: 1, flexDirection: 'row', gap: spacing.sm, paddingVertical: 7, paddingLeft: 7, paddingRight: spacing.sm },
   slotCompact: { alignItems: 'center', paddingVertical: 0 },
   slotPressed: { opacity: 0.7 },
   slotFill: { ...StyleSheet.absoluteFill, right: 3, borderRadius: 10 },
+  eventFill: { backgroundColor: eventTone.fill },
   taskFill: { backgroundColor: colors.cardRaised },
-  slotBar: { alignSelf: 'stretch', width: 3, borderRadius: radius.full },
+  slotBar: { alignSelf: 'stretch', width: 3, borderRadius: radius.full, backgroundColor: eventTone.main },
   slotText: { flex: 1 },
   done: { color: colors.textFaint, textDecorationLine: 'line-through' },
   now: { position: 'absolute', left: LABEL_WIDTH - 4, right: 0, flexDirection: 'row', alignItems: 'center' },

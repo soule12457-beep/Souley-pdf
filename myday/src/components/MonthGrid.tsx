@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { DayMarks } from '@/features/agenda/repository';
-import { colors, radius } from '@/theme';
+import { colors, eventTone, radius } from '@/theme';
 import {
   addMonths, formatDayLong, formatMonth, monthGrid, monthOf, plural, WEEKDAY_INITIALS, type DayKey,
 } from '@/utils/dates';
@@ -120,6 +120,6 @@ const styles = StyleSheet.create({
   selected: { backgroundColor: colors.accentFill },
   outside: { opacity: 0.4 },
   dots: { height: 6, flexDirection: 'row', alignItems: 'center', gap: 3 },
-  eventDot: { width: 5, height: 5, borderRadius: radius.full, backgroundColor: colors.accent },
+  eventDot: { width: 5, height: 5, borderRadius: radius.full, backgroundColor: eventTone.main },
   taskDot: { width: 5, height: 5, borderRadius: radius.full, borderWidth: 1, borderColor: colors.textMuted },
 });

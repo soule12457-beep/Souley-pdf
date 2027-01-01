@@ -11,7 +11,7 @@ import { ListRow } from '@/components/ListRow';
 import { loadSearchIndex, searchIn, type SearchKind, type SearchResult } from '@/features/search/repository';
 import { useQuery } from '@/hooks/useData';
 import { useToday } from '@/hooks/useToday';
-import { colors, fonts, radius, spacing } from '@/theme';
+import { colors, eventTone, fonts, radius, spacing } from '@/theme';
 import { formatDayMedium } from '@/utils/dates';
 
 const KINDS: Record<SearchResult['kind'], { icon: IconName; label: string; href: (id: number) => Href }> = {
@@ -103,7 +103,7 @@ export default function SearchScreen() {
           return (
             <ListRow
               icon={item.kind === 'task' && item.done ? 'circle-check' : kind.icon}
-              iconColor={item.color ?? undefined}
+              iconColor={item.kind === 'event' ? eventTone.main : (item.color ?? undefined)}
               label={item.title}
               detail={[kind.label, item.done ? 'terminé' : null, item.detail && formatDayMedium(item.detail, today)]
                 .filter(Boolean)

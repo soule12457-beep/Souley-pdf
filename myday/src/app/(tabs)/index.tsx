@@ -6,7 +6,7 @@ import { AppText } from '@/components/AppText';
 import { Button, IconButton } from '@/components/Button';
 import { Card, placeOf } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
-import { Icon } from '@/components/Icon';
+import { Icon, type IconName } from '@/components/Icon';
 import { ListRow, RowGroup } from '@/components/ListRow';
 import { showToast } from '@/components/Overlays';
 import { SectionTitle, TabScreen } from '@/components/Screen';
@@ -56,7 +56,7 @@ export default function HomeScreen() {
 
   const create = (kind: Creation) => {
     if (kind === 'task') router.push({ pathname: '/quick-add', params: { day: today } });
-    else if (kind === 'event') router.push({ pathname: '/event-form', params: { day: today } });
+    else if (kind === 'event') router.push({ pathname: '/quick-add', params: { day: today, kind } });
     else if (kind === 'habit') router.push('/habit-form');
     else router.push('/project-form');
   };
@@ -152,6 +152,11 @@ export default function HomeScreen() {
           ]}
         />
 
+        <View style={styles.quick}>
+          <QuickButton icon="circle-check" label="Tâche" onPress={() => create('task')} />
+          <QuickButton icon="calendar-plus" label="Événement" onPress={() => create('event')} />
+        </View>
+
         {timer ? (
           <Pressable
             accessibilityRole="button"
@@ -207,7 +212,6 @@ export default function HomeScreen() {
               icon="sun"
               title="Ta journée est libre"
               message="Ajoute ce que tu veux accomplir aujourd'hui."
-              action={{ label: 'Ajouter une tâche', onPress: () => create('task') }}
             />
           )
         )}
@@ -255,7 +259,39 @@ export default function HomeScreen() {
   );
 }
 
+/** Ajout en un seul appui, pour ce qui sert tous les jours. */
+function QuickButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Ajout rapide : ${label.toLowerCase()}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.quickButton, pressed && styles.pressed]}
+    >
+      <Icon name={icon} size={18} color={colors.accent} />
+      <AppText variant="label" numberOfLines={1} style={styles.shrink}>
+        {label}
+      </AppText>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  shrink: { flexShrink: 1 },
+  quick: { flexDirection: 'row', gap: spacing.sm, marginHorizontal: spacing.lg, marginTop: spacing.sm },
+  quickButton: {
+    flex: 1,
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    backgroundColor: colors.card,
+  },
   flex: { flex: 1 },
   banner: {
     minHeight: 60,

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { DateSheet } from '@/components/DateSheet';
-import { ColorField, FormScreen, Hint, NotesField, PlainInput, TitleField } from '@/components/Form';
+import { FormScreen, Hint, NotesField, PlainInput, TitleField } from '@/components/Form';
 import { Icon } from '@/components/Icon';
 import { PropertyRow, RowGroup } from '@/components/ListRow';
 import { NotFound } from '@/components/NotFound';
@@ -11,33 +11,37 @@ import { confirmDelete } from '@/components/Overlays';
 import { ReminderField } from '@/components/ReminderField';
 import { OptionSheet } from '@/components/Sheet';
 import { TimeSheet } from '@/components/TimeSheet';
+import { WeekdayPicker } from '@/components/WeekdayPicker';
+import { SCOPES } from '@/features/agenda/scopes';
+import { EVENT_REPEAT_OPTIONS, optionOf, repeatFrom } from '@/features/agenda/repeatOptions';
 import {
-  deleteEvent, detachOccurrence, getEvent, saveEvent, skipOccurrence, type AgendaEvent, type EventInput,
+  deleteEvent, detachOccurrence, getEvent, getShownDay, saveEvent, saveSeries, skipOccurrence,
+  type AgendaEvent, type EventInput, type Scope,
 } from '@/features/agenda/repository';
 import { getPreferences, type Preferences } from '@/features/settings/preferences';
-import { REPEAT_OPTIONS } from '@/features/tasks/TaskFields';
 import { useQuery } from '@/hooks/useData';
 import { useFormActions } from '@/hooks/useFormActions';
 import { useToday } from '@/hooks/useToday';
-import { colors, defaultItemColor, spacing } from '@/theme';
-import { addDays, daysBetween, formatDayMedium, fromMinutes, toMinutes, type DayKey } from '@/utils/dates';
-import { REPEAT_LABELS } from '@/utils/recurrence';
-
+import { colors, defaultItemColor, eventTone, radius, spacing } from '@/theme';
+import { endAfter, formatDayMedium, toMinutes, type DayKey } from '@/utils/dates';
+import { daysOf, moveRepeat, occurrenceFrom, repeatLabel, repeatOnDays, seriesStart } from '@/utils/recurrence';
 
 export default function EventFormScreen() {
-  const params = useLocalSearchParams<{ id?: string; day?: string; time?: string }>();
+  const params = useLocalSearchParams<{ id?: string; day?: string; time?: string; draft?: string }>();
   const today = useToday();
   const id = params.id ? Number(params.id) : null;
   const event = useQuery(getEvent, id ?? -1);
+  const shownDay = useQuery(getShownDay, id ?? -1, today);
   const preferences = useQuery(getPreferences);
 
-  if (event === undefined || !preferences) return null;
+  if (event === undefined || shownDay === undefined || !preferences) return null;
   if (id !== null && event === null) return <NotFound />;
   const start = params.time ?? null;
+  const draft = params.draft ? (JSON.parse(params.draft) as EventInput) : null;
   const initial: EventInput = event
     ? // Pour une série, on affiche le jour touché et non le premier jour.
-      { ...event, day: event.repeat && params.day ? params.day : event.day }
-    : {
+      { ...event, day: (event.repeat && params.day) || (shownDay ?? event.day) }
+    : (draft ?? {
         title: '',
         notes: '',
         location: '',
@@ -48,23 +52,11 @@ export default function EventFormScreen() {
         reminder_minutes: start ? preferences.defaultReminder : null,
         repeat: null,
         repeat_until: null,
-      };
+      });
   return <EventForm key={id ?? 'new'} saved={event} initial={initial} preferences={preferences} />;
 }
 
-/** Heure de fin, ou null si elle dépasserait minuit. */
-function endAfter(start: string, duration: number): string | null {
-  const end = toMinutes(start) + duration;
-  return end < 24 * 60 ? fromMinutes(end) : null;
-}
-
 type Panel = 'day' | 'start' | 'end' | 'repeat' | 'until' | 'save-scope' | 'delete-scope';
-type Scope = 'one' | 'all';
-
-const SCOPES = [
-  { value: 'one', label: 'Cet événement seulement', icon: 'calendar' },
-  { value: 'all', label: 'Toute la série', icon: 'repeat' },
-] as const;
 
 interface EventFormProps {
   saved: AgendaEvent | null;
@@ -86,7 +78,19 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
   const id = saved?.id ?? null;
   const occurrence: DayKey | null = saved?.repeat ? initial.day : null;
   const invalidEnd = form.start_time !== null && form.end_time !== null && form.end_time <= form.start_time;
-  const invalidUntil = form.repeat !== null && form.repeat_until !== null && form.repeat_until < form.day;
+  const days = form.repeat && daysOf(form.repeat);
+  const custom = form.repeat?.startsWith('days:') ?? false;
+  const noDay = days !== null && !days.includes('1');
+  /** Premier jour réel de la série telle qu'elle serait enregistrée. */
+  const firstDay =
+    form.repeat && !noDay
+      ? occurrenceFrom(
+          saved?.repeat && occurrence ? seriesStart({ day: saved.day, repeat: saved.repeat }, occurrence, form.day, form.repeat) : form.day,
+          form.repeat,
+          '',
+        )
+      : null;
+  const invalidUntil = firstDay !== null && form.repeat_until !== null && form.repeat_until < firstDay;
 
   /** Déplacer le début garde la même durée. */
   const setStart = (start_time: string) => {
@@ -102,9 +106,7 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
     void submit((db) => {
       if (!saved || !occurrence) return saveEvent(db, id, form, Date.now());
       if (scope === 'one') return detachOccurrence(db, saved.id, occurrence, form, Date.now());
-      // Déplacer une occurrence décale toute la série d'autant de jours.
-      const day = addDays(saved.day, daysBetween(occurrence, form.day));
-      return saveEvent(db, saved.id, { ...form, day }, Date.now());
+      return saveSeries(db, saved.id, occurrence, form, Date.now());
     });
   const remove = (scope: Scope) => {
     if (id === null) return;
@@ -113,7 +115,7 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
 
   return (
     <FormScreen
-      canSave={!busy && form.title.trim() !== '' && !invalidEnd && !invalidUntil}
+      canSave={!busy && form.title.trim() !== '' && !invalidEnd && !noDay && !invalidUntil}
       onSave={() => (occurrence ? setPanel('save-scope') : save('all'))}
       onDelete={
         id === null
@@ -124,16 +126,19 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
                 : confirmDelete('Supprimer cet événement ?', 'Cette action est définitive.', () => remove('all'))
       }>
       <Stack.Screen options={{ title: id === null ? 'Nouvel événement' : 'Événement' }} />
-      <TitleField
-        label="Titre"
-        placeholder="Nom de l'événement"
-        autoFocus={id === null}
-        maxLength={200}
-        multiline
-        submitBehavior="blurAndSubmit"
-        value={form.title}
-        onChangeText={(title) => update({ title })}
-      />
+      <View>
+        <View style={styles.bar} />
+        <TitleField
+          label="Titre"
+          placeholder="Nom de l'événement"
+          autoFocus={id === null}
+          maxLength={200}
+          multiline
+          submitBehavior="blurAndSubmit"
+          value={form.title}
+          onChangeText={(title) => update({ title })}
+        />
+      </View>
       <RowGroup>
         <PropertyRow
           icon="calendar"
@@ -171,10 +176,15 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
         <PropertyRow
           icon="repeat"
           label="Répéter"
-          value={form.repeat && REPEAT_LABELS[form.repeat]}
+          value={form.repeat && repeatLabel(form.repeat)}
           placeholder="Non"
           onPress={() => setPanel('repeat')}
         />
+        {custom && (
+          <View style={styles.days}>
+            <WeekdayPicker value={days!} onChange={(next) => update({ repeat: repeatOnDays(next) })} />
+          </View>
+        )}
         {form.repeat && (
           <PropertyRow
             icon="flag"
@@ -188,6 +198,10 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
         )}
       </RowGroup>
       {invalidEnd && <Hint tone="danger">{"L'heure de fin doit être après l'heure de début."}</Hint>}
+      {noDay && <Hint tone="danger">Choisis au moins un jour.</Hint>}
+      {!occurrence && firstDay && firstDay !== form.day && !invalidUntil && (
+        <Hint>{`Première fois : ${formatDayMedium(firstDay, today).toLowerCase()}.`}</Hint>
+      )}
       {invalidUntil && <Hint tone="danger">La série doit se terminer après son début.</Hint>}
       <RowGroup>
         <View style={styles.location}>
@@ -201,7 +215,6 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
           />
         </View>
       </RowGroup>
-      <ColorField value={form.color} onChange={(color) => update({ color })} />
       <NotesField
         label="Notes"
         placeholder="Ajouter des notes"
@@ -209,7 +222,10 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
         onChangeText={(notes) => update({ notes })}
       />
 
-      <DateSheet {...sheet('day')} value={form.day} onChange={(day) => update({ day })} />
+      <DateSheet {...sheet('day')} value={form.day} onChange={(day) =>
+          // Déplacer une occurrence d'une série remplace son jour de la semaine.
+          update({ day, repeat: occurrence && form.repeat ? moveRepeat(form.repeat, form.day, day) : form.repeat })
+        } />
       <TimeSheet {...sheet('start')} title="Début" value={form.start_time} onChange={setStart} />
       <TimeSheet
         {...sheet('end')}
@@ -220,9 +236,12 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
       <OptionSheet
         {...sheet('repeat')}
         title="Répéter"
-        options={REPEAT_OPTIONS}
-        value={form.repeat}
-        onSelect={(repeat) => update({ repeat, repeat_until: repeat ? form.repeat_until : null })}
+        options={EVENT_REPEAT_OPTIONS}
+        value={optionOf(form.repeat)}
+        onSelect={(option) => {
+          const repeat = repeatFrom(option, form.day, form.repeat);
+          update({ repeat, repeat_until: repeat ? form.repeat_until : null });
+        }}
       />
       <DateSheet
         {...sheet('until')}
@@ -242,5 +261,10 @@ function EventForm({ saved, initial, preferences }: EventFormProps) {
 }
 
 const styles = StyleSheet.create({
+  bar: {
+    position: 'absolute', top: spacing.sm + 4, bottom: 4, left: 8, width: 4,
+    borderRadius: radius.full, backgroundColor: eventTone.main,
+  },
+  days: { paddingBottom: spacing.sm },
   location: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
 });

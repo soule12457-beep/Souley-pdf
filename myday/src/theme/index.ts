@@ -48,7 +48,7 @@ export const touchTarget = 48;
 
 export const durations = { fast: 140, normal: 220 } as const;
 
-/** Couleurs des projets, habitudes et événements (palette vérifiée pour le daltonisme sur fond sombre). */
+/** Couleurs des projets et habitudes (palette vérifiée pour le daltonisme sur fond sombre). */
 export const itemColors = [
   { value: '#9887EF', label: 'Violet' },
   { value: '#E76624', label: 'Orange' },
@@ -65,3 +65,13 @@ export const tint = (hex: string, opacity: number) =>
   `${hex}${Math.round(opacity * 255)
     .toString(16)
     .padStart(2, '0')}`;
+
+/** Identité des événements, la même sur tous les écrans : l'accent du thème, atténué pour les fonds. */
+export const eventTone = {
+  /** Barres, repères et icônes. */
+  main: colors.accent,
+  /** Fond des grandes cartes. */
+  soft: tint(colors.accent, 0.14),
+  /** Fond des blocs de l'agenda. */
+  fill: tint(colors.accent, 0.24),
+} as const;

@@ -11,7 +11,7 @@ import { useQuery } from '@/hooks/useData';
 import { useToday } from '@/hooks/useToday';
 import { colors } from '@/theme';
 import { formatDayMedium } from '@/utils/dates';
-import { REPEAT_LABELS, type Repeat } from '@/utils/recurrence';
+import { REPEAT_LABELS, type SimpleRepeat } from '@/utils/recurrence';
 
 import type { Priority, TaskInput } from './repository';
 
@@ -23,7 +23,7 @@ export const PRIORITY_OPTIONS = [
 
 export const REPEAT_OPTIONS = [
   { value: null, label: 'Ne pas répéter' },
-  ...(Object.keys(REPEAT_LABELS) as Repeat[]).map((value) => ({ value, label: REPEAT_LABELS[value] })),
+  ...(Object.keys(REPEAT_LABELS) as SimpleRepeat[]).map((value) => ({ value, label: REPEAT_LABELS[value] })),
 ];
 
 export const projectOptions = (projects: Project[]) => [

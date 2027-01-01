@@ -103,6 +103,10 @@ const migrations: string[] = [
     PRIMARY KEY (event_id, day)
   ) WITHOUT ROWID;
   `,
+
+  // 2.5 : `events.repeat` accepte des jours choisis ('days:1010000'). La structure ne change pas, mais le
+  // nouveau numéro empêche une version plus ancienne de restaurer une sauvegarde qu'elle ne saurait pas lire.
+  'SELECT 1;',
 ];
 
 /** Version actuelle de la structure, inscrite dans les sauvegardes. */

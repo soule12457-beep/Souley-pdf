@@ -13,6 +13,7 @@ import { SwipePager } from '@/components/SwipePager';
 import { DayTimeline } from '@/features/agenda/DayTimeline';
 import { EventRow } from '@/features/agenda/EventRow';
 import { listDayMarks, listEventsBetween, listEventsOfDay, type AgendaEvent } from '@/features/agenda/repository';
+import { useEventMove } from '@/features/agenda/useEventMove';
 import { WeekHeader, WeekStrip } from '@/features/agenda/WeekStrip';
 import { WeekTimeline } from '@/features/agenda/WeekTimeline';
 import { AGENDA_VIEWS, getPreferences, savePreferences, type AgendaView } from '@/features/settings/preferences';
@@ -105,12 +106,14 @@ function DayView({ selected, today, onSelect }: DayViewProps) {
   const marks = useMarks(monday, addDays(monday, 6));
   const events = useQuery(listEventsOfDay, selected);
   const tasks = useQuery(listTasksOfDay, selected);
+  const { onMove, sheet } = useEventMove();
   return (
     <>
       <SwipePager onPrevious={() => onSelect(addDays(selected, -7))} onNext={() => onSelect(addDays(selected, 7))}>
         <WeekStrip selected={selected} today={today} marks={marks} onSelect={onSelect} />
       </SwipePager>
-      {events && tasks && <DayTimeline day={selected} today={today} events={events} tasks={tasks} />}
+      {events && tasks && <DayTimeline day={selected} today={today} events={events} tasks={tasks} onMove={onMove} />}
+      {sheet}
     </>
   );
 }
@@ -119,6 +122,7 @@ function WeekView({ selected, today, onSelect, onOpenDay }: DayViewProps & { onO
   const days = weekDays(selected);
   const events = useQuery(listEventsBetween, days[0]!, days[6]!);
   const tasks = useQuery(listTasksBetween, days[0]!, days[6]!);
+  const { onMove, sheet } = useEventMove();
   return (
     <>
       <WeekHeader selected={selected} onSelect={onSelect} />
@@ -128,9 +132,10 @@ function WeekView({ selected, today, onSelect, onOpenDay }: DayViewProps & { onO
           onPrevious={() => onSelect(addDays(selected, -7))}
           onNext={() => onSelect(addDays(selected, 7))}
         >
-          <WeekTimeline days={days} today={today} events={events} tasks={tasks} onOpenDay={onOpenDay} />
+          <WeekTimeline days={days} today={today} events={events} tasks={tasks} onOpenDay={onOpenDay} onMove={onMove} />
         </SwipePager>
       )}
+      {sheet}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { toMinutes } from '@/utils/dates';
+import { fromMinutes, toMinutes } from '@/utils/dates';
 
 export interface Slot<T> {
   item: T;
@@ -40,4 +40,19 @@ export function layoutDay<T extends { start_time: string | null; end_time: strin
   }
   closeGroup();
   return slots;
+}
+
+/** Un événement déplacé se cale sur les quarts d'heure. */
+export const SNAP_MINUTES = 15;
+
+/** Décale un horaire en gardant sa durée, sans sortir de la journée. */
+export function shiftTime(start: string, end: string | null, minutes: number): { start_time: string; end_time: string | null } {
+  const from = toMinutes(start);
+  const duration = end ? toMinutes(end) - from : 0;
+  // Sans changement d'heure, un début à 10:10 reste à 10:10.
+  if (minutes === 0) return { start_time: start, end_time: end };
+  const snapped = Math.round((from + minutes) / SNAP_MINUTES) * SNAP_MINUTES;
+  const latest = Math.floor((24 * 60 - 1 - duration) / SNAP_MINUTES) * SNAP_MINUTES;
+  const next = Math.max(0, Math.min(latest, snapped));
+  return { start_time: fromMinutes(next), end_time: end && fromMinutes(next + duration) };
 }

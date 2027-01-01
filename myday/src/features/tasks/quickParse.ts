@@ -1,5 +1,5 @@
 import { addDays, fromDayKey, toDayKey, weekdayIndex, type DayKey } from '@/utils/dates';
-import type { Repeat } from '@/utils/recurrence';
+import type { SimpleRepeat } from '@/utils/recurrence';
 
 import type { Priority } from './repository';
 
@@ -11,7 +11,7 @@ export interface QuickTask {
   date: DayKey | null;
   time: string | null;
   priority: Priority | null;
-  repeat: Repeat | null;
+  repeat: SimpleRepeat | null;
 }
 
 const DAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
@@ -23,7 +23,7 @@ const MONTHS = [
 // \b ne reconnaît pas les lettres accentuées : on délimite les mots par les espaces.
 const word = (source: string) => new RegExp(`(^|\\s)(?:${source})(?=$|[\\s,.;])`, 'i');
 
-const REPEATS: [RegExp, Repeat][] = [
+const REPEATS: [RegExp, SimpleRepeat][] = [
   [word('(?:tous les jours|chaque jour)'), 'daily'],
   [word('(?:en semaine|du lundi au vendredi)'), 'weekdays'],
   [word('(?:toutes les semaines|chaque semaine)'), 'weekly'],

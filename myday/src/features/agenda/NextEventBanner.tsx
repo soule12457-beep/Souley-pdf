@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
-import { colors, radius, spacing, tint } from '@/theme';
+import { colors, eventTone, radius, spacing } from '@/theme';
 import { formatDuration, toMinutes } from '@/utils/dates';
 
 import { eventHref, formatEventTime } from './EventRow';
@@ -22,8 +22,8 @@ export function NextEventBanner({ event, minute }: { event: AgendaEvent; minute:
       accessibilityRole="button"
       accessibilityLabel={`${when} : ${event.title}`}
       onPress={() => router.push(eventHref(event))}
-      style={({ pressed }) => [styles.root, { backgroundColor: tint(event.color, 0.16) }, pressed && styles.pressed]}>
-      <View style={[styles.bar, { backgroundColor: event.color }]} />
+      style={({ pressed }) => [styles.root, pressed && styles.pressed]}>
+      <View style={styles.bar} />
       <View style={styles.text}>
         <AppText variant="caption" tabular style={{ color: colors.textMuted }}>
           {when}
@@ -47,8 +47,9 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     padding: 14,
     borderRadius: radius.lg,
+    backgroundColor: eventTone.soft,
   },
   pressed: { opacity: 0.75 },
-  bar: { width: 4, borderRadius: radius.full },
+  bar: { width: 4, borderRadius: radius.full, backgroundColor: eventTone.main },
   text: { flex: 1, gap: 2 },
 });

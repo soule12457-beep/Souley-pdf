@@ -1,12 +1,15 @@
 import type { Db } from '@/database/types';
-import { addDays, type DayKey } from '@/utils/dates';
-import { occurrencesBetween, type Repeat } from '@/utils/recurrence';
+import { addDays, fromMinutes, toMinutes, type DayKey } from '@/utils/dates';
+import {
+  daysOf, moveException, moveRepeat, occurrenceFrom, occurrencesBetween, seriesStart, type Repeat, type Series,
+} from '@/utils/recurrence';
 
 export interface AgendaEvent {
   id: number;
   title: string;
   notes: string;
   location: string;
+  /** Choisie avant la 2.5 : conservée dans les données, mais tous les événements ont désormais l’accent du thème. */
   color: string;
   /** Pour un événement répété lu dans l'agenda : le jour de cette occurrence. */
   day: DayKey;
@@ -104,13 +107,36 @@ export function getEvent(db: Db, id: number): Promise<AgendaEvent | null> {
   return db.getFirstAsync<AgendaEvent>('SELECT * FROM events WHERE id = ?', id);
 }
 
-export async function saveEvent(db: Db, id: number | null, input: EventInput, now: number): Promise<void> {
+/** Jour à montrer quand une série est ouverte sans préciser lequel : la prochaine occurrence, sinon la première. */
+export async function getShownDay(db: Db, id: number, today: DayKey): Promise<DayKey | null> {
+  const event = await getEvent(db, id);
+  if (!event?.repeat) return event?.day ?? null;
+  const from = event.day > today ? event.day : today;
+  const upcoming = await listSeriesDays(db, event, from, addDays(from, HORIZON_DAYS));
+  return upcoming[0] ?? occurrenceFrom(event.day, event.repeat, event.day);
+}
+
+/** Jours d'une série entre deux dates, sans ceux qui ont été retirés. */
+async function listSeriesDays(db: Db, event: AgendaEvent, from: DayKey, to: DayKey): Promise<DayKey[]> {
+  const removed = await listExceptions(db, event.id);
+  const end = event.repeat_until && event.repeat_until < to ? event.repeat_until : to;
+  return occurrencesBetween(event.day, event.repeat!, from, end).filter((day) => !removed.includes(day));
+}
+
+async function listExceptions(db: Db, id: number): Promise<DayKey[]> {
+  const rows = await db.getAllAsync<{ day: DayKey }>('SELECT day FROM event_exceptions WHERE event_id = ?', id);
+  return rows.map((row) => row.day);
+}
+
+/** Crée ou remplace un événement ; renvoie son identifiant. */
+export async function saveEvent(db: Db, id: number | null, input: EventInput, now: number): Promise<number> {
   const values = [
     input.title.trim(),
     input.notes.trim(),
     input.location.trim(),
     input.color,
-    input.day,
+    // Le premier jour enregistré est toujours une vraie occurrence.
+    input.repeat ? occurrenceFrom(input.day, input.repeat, input.day) : input.day,
     input.start_time,
     input.start_time ? input.end_time : null,
     input.start_time ? input.reminder_minutes : null,
@@ -118,38 +144,135 @@ export async function saveEvent(db: Db, id: number | null, input: EventInput, no
     input.repeat ? input.repeat_until : null,
   ];
   if (id === null) {
-    await db.runAsync(
+    const { lastInsertRowId } = await db.runAsync(
       `INSERT INTO events (title, notes, location, color, day, start_time, end_time, reminder_minutes,
          repeat, repeat_until, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ...values,
       now,
     );
-  } else {
-    await db.runAsync(
-      `UPDATE events SET title = ?, notes = ?, location = ?, color = ?, day = ?, start_time = ?,
-         end_time = ?, reminder_minutes = ?, repeat = ?, repeat_until = ? WHERE id = ?`,
-      ...values,
-      id,
-    );
+    return lastInsertRowId;
   }
+  await db.runAsync(
+    `UPDATE events SET title = ?, notes = ?, location = ?, color = ?, day = ?, start_time = ?,
+       end_time = ?, reminder_minutes = ?, repeat = ?, repeat_until = ? WHERE id = ?`,
+    ...values,
+    id,
+  );
+  return id;
 }
 
 export async function deleteEvent(db: Db, id: number): Promise<void> {
   await db.runAsync('DELETE FROM events WHERE id = ?', id);
 }
 
-/** Retire un seul jour d'une série. */
+/** Retire un seul jour d'une série. Une série dont il ne reste aucun jour disparaît. */
 export async function skipOccurrence(db: Db, id: number, day: DayKey): Promise<void> {
   await db.runAsync('INSERT OR IGNORE INTO event_exceptions (event_id, day) VALUES (?, ?)', id, day);
+  const event = await getEvent(db, id);
+  if (!event?.repeat || !event.repeat_until) return;
+  const left = await listSeriesDays(db, event, event.day, event.repeat_until);
+  if (left.length === 0) await deleteEvent(db, id);
 }
 
-/** Modifie un seul jour d'une série : il devient un événement indépendant. */
+/** Modifie un seul jour d'une série : il devient un événement indépendant, dont l'identifiant est renvoyé. */
 export async function detachOccurrence(
   db: Db, id: number, day: DayKey, input: EventInput, now: number,
-): Promise<void> {
+): Promise<number> {
+  let created = 0;
   await db.withTransactionAsync(async () => {
     await skipOccurrence(db, id, day);
-    await saveEvent(db, null, { ...input, repeat: null, repeat_until: null }, now);
+    created = await saveEvent(db, null, { ...input, repeat: null, repeat_until: null }, now);
+  });
+  return created;
+}
+
+/** Modifie toute la série depuis l'occurrence `occurrence`. Les jours déjà retirés le restent. */
+export async function saveSeries(
+  db: Db, id: number, occurrence: DayKey, input: EventInput, now: number,
+): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    const saved = await getEvent(db, id);
+    if (!saved?.repeat || !input.repeat) {
+      await saveEvent(db, id, input, now);
+      await db.runAsync('DELETE FROM event_exceptions WHERE event_id = ?', id);
+      return;
+    }
+    const old: Series = { day: saved.day, repeat: saved.repeat };
+    const next: Series = {
+      day: seriesStart(old, occurrence, input.day, input.repeat),
+      repeat: input.repeat,
+    };
+    const removed = await listExceptions(db, id);
+    await saveEvent(db, id, { ...input, day: next.day }, now);
+    await db.runAsync('DELETE FROM event_exceptions WHERE event_id = ?', id);
+    for (const day of removed) {
+      await db.runAsync(
+        'INSERT OR IGNORE INTO event_exceptions (event_id, day) VALUES (?, ?)',
+        id,
+        moveException(old, next, occurrence, input.day, day),
+      );
+    }
+  });
+}
+
+export type Scope = 'one' | 'all';
+
+/** Nouvelle place d'un événement glissé dans l'agenda. */
+export interface Move {
+  day: DayKey;
+  start_time: string;
+}
+
+/** Vrai si déplacer toute la série aurait un effet : une série « tous les jours » ne change pas de jour. */
+export const canMoveSeries = (event: AgendaEvent, to: Move) =>
+  to.start_time !== event.start_time ||
+  !event.repeat ||
+  daysOf(event.repeat) === null ||
+  moveRepeat(event.repeat, event.day, to.day) !== event.repeat;
+
+/** Ce qu'il faut pour annuler un déplacement. */
+export interface Undo {
+  event: AgendaEvent;
+  exceptions: DayKey[];
+  /** Événement créé en séparant une occurrence. */
+  created: number | null;
+}
+
+/** Déplace un événement, ou une occurrence de série (`event.day`), en gardant sa durée. */
+export async function moveEvent(
+  db: Db, event: AgendaEvent, to: Move, scope: Scope, now: number,
+): Promise<Undo | null> {
+  const saved = await getEvent(db, event.id);
+  if (!saved?.start_time) return null;
+  const undo: Undo = { event: saved, exceptions: await listExceptions(db, event.id), created: null };
+  const end = saved.end_time
+    ? fromMinutes(toMinutes(to.start_time) + toMinutes(saved.end_time) - toMinutes(saved.start_time))
+    : null;
+  const input: EventInput = { ...saved, day: to.day, start_time: to.start_time, end_time: end };
+  if (!saved.repeat) await saveEvent(db, event.id, input, now);
+  else if (scope === 'one') undo.created = await detachOccurrence(db, event.id, event.day, input, now);
+  else {
+    const until = saved.repeat_until && saved.repeat_until < to.day ? to.day : saved.repeat_until;
+    const repeat = moveRepeat(saved.repeat, event.day, to.day);
+    await saveSeries(db, event.id, event.day, { ...input, repeat, repeat_until: until }, now);
+  }
+  return undo;
+}
+
+/** Remet un événement déplacé exactement comme avant. */
+export async function undoMove(db: Db, { event, exceptions, created }: Undo, now: number): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    if (created !== null) await deleteEvent(db, created);
+    // La série a pu disparaître si c'était sa dernière occurrence.
+    await db.runAsync(
+      "INSERT OR IGNORE INTO events (id, title, color, day, created_at) VALUES (?, '', ?, ?, ?)",
+      event.id, event.color, event.day, now,
+    );
+    await saveEvent(db, event.id, event, now);
+    await db.runAsync('DELETE FROM event_exceptions WHERE event_id = ?', event.id);
+    for (const day of exceptions) {
+      await db.runAsync('INSERT INTO event_exceptions (event_id, day) VALUES (?, ?)', event.id, day);
+    }
   });
 }

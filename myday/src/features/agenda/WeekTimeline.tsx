@@ -1,14 +1,16 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { AppText } from '@/components/AppText';
 import { FAB_SPACE } from '@/components/Fab';
 import type { Task } from '@/features/tasks/repository';
 import { useMinute } from '@/hooks/useToday';
-import { colors, radius, spacing, tint } from '@/theme';
+import { colors, eventTone, radius, spacing } from '@/theme';
 import { formatDayLong, fromMinutes, toMinutes, WEEKDAY_INITIALS, type DayKey } from '@/utils/dates';
 
+import { DragPreview, DraggableEvent, useDragGrid, type OnMove } from './EventDrag';
 import { eventHref, formatEventTime } from './EventRow';
 import { layoutDay } from './layout';
 import type { AgendaEvent } from './repository';
@@ -28,6 +30,7 @@ interface WeekTimelineProps {
   tasks: Task[];
   /** Ouvre la journée en détail. */
   onOpenDay: (day: DayKey) => void;
+  onMove: OnMove;
 }
 
 /** Élément affiché, ce qui lui est propre déjà résolu. */
@@ -37,16 +40,18 @@ interface Item {
   label: string;
   start_time: string | null;
   end_time: string | null;
-  color: string;
-  isTask: boolean;
+  /** Absent pour une tâche. */
+  event: AgendaEvent | null;
   done: boolean;
   open: () => void;
 }
 
-/** Sept jours côte à côte, heure par heure. Toucher une heure libre crée un événement, toucher un jour l'ouvre. */
-export function WeekTimeline({ days, today, events, tasks, onOpenDay }: WeekTimelineProps) {
+/** Sept jours côte à côte, heure par heure. Toucher une heure libre crée un événement, toucher un jour l'ouvre, maintenir un événement le déplace. */
+export function WeekTimeline({ days, today, events, tasks, onOpenDay, onMove }: WeekTimelineProps) {
   const router = useRouter();
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const grid = useDragGrid();
+  const { scroll } = grid;
+  const [dayWidth, setDayWidth] = useState(0);
   const now = toMinutes(useMinute());
   const columns = days.map((day) => {
     const items: Item[] = [
@@ -58,8 +63,7 @@ export function WeekTimeline({ days, today, events, tasks, onOpenDay }: WeekTime
           label: `${event.title}, ${formatEventTime(event)}`,
           start_time: event.start_time,
           end_time: event.end_time,
-          color: event.color,
-          isTask: false,
+          event,
           done: false,
           open: () => router.push(eventHref(event)),
         })),
@@ -71,8 +75,7 @@ export function WeekTimeline({ days, today, events, tasks, onOpenDay }: WeekTime
           label: `${task.title}, tâche${task.due_time ? ` à ${task.due_time}` : ' sans heure'}`,
           start_time: task.due_time,
           end_time: null,
-          color: colors.textMuted,
-          isTask: true,
+          event: null,
           done: task.completed_at !== null,
           open: () => router.push({ pathname: '/task-form', params: { id: task.id } }),
         })),
@@ -85,7 +88,7 @@ export function WeekTimeline({ days, today, events, tasks, onOpenDay }: WeekTime
   const initialTop = useRef(days.includes(today) ? Math.min(now, 21 * 60) - 120 : 7.5 * 60);
   useEffect(() => {
     scroll.current?.scrollTo({ y: Math.max(0, (initialTop.current / 60) * HOUR_HEIGHT), animated: false });
-  }, []);
+  }, [scroll]);
 
   return (
     <View style={styles.root}>
@@ -121,7 +124,7 @@ export function WeekTimeline({ days, today, events, tasks, onOpenDay }: WeekTime
                     accessibilityLabel={item.label}
                     hitSlop={{ top: 2, bottom: 2 }}
                     onPress={item.open}
-                    style={[styles.chip, item.isTask ? styles.taskFill : { backgroundColor: tint(item.color, 0.28) }]}
+                    style={[styles.chip, item.event ? styles.eventFill : styles.taskFill]}
                   >
                     <Title item={item} lines={1} />
                   </Pressable>
@@ -136,70 +139,92 @@ export function WeekTimeline({ days, today, events, tasks, onOpenDay }: WeekTime
           </View>
         ))}
       </View>
-      <ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <View style={styles.grid}>
-          {HOURS.map((hour) => (
-            <View key={hour} style={styles.hour}>
-              <AppText tabular maxFontSizeMultiplier={1.1} style={styles.hourLabel}>
-                {hour} h
-              </AppText>
-              <View style={styles.hourLine} />
-            </View>
-          ))}
-          <View style={styles.columns}>
-            {columns.map(({ day, slots }) => (
-              <View key={day} style={[styles.column, day === today && styles.todayColumn]}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Ajouter un événement ${formatDayLong(day)}`}
-                  onPress={({ nativeEvent }) => {
-                    // Le navigateur de l'aperçu web nomme autrement la position du doigt.
-                    const { locationY, offsetY } = nativeEvent as typeof nativeEvent & { offsetY?: number };
-                    const hour = Math.floor((locationY ?? offsetY) / HOUR_HEIGHT);
-                    router.push({
-                      pathname: '/event-form',
-                      // Un lecteur d'écran appuie sans position : l'heure reste alors à choisir.
-                      params: { day, ...(hour >= 0 && hour < 24 ? { time: fromMinutes(hour * 60) } : {}) },
-                    });
-                  }}
-                  style={StyleSheet.absoluteFill}
-                />
-                {slots.map(({ item, start, end, column, columns: count }) => {
-                  const height = ((end - start) / 60) * HOUR_HEIGHT - 2;
-                  return (
-                    <Pressable
-                      key={item.key}
-                      accessibilityRole="button"
-                      accessibilityLabel={item.label}
-                      onPress={item.open}
-                      style={({ pressed }) => [
-                        styles.slot,
-                        item.isTask
-                          ? styles.taskFill
-                          : { backgroundColor: tint(item.color, 0.28), borderLeftColor: item.color },
-                        {
-                          top: (start / 60) * HOUR_HEIGHT + 1,
-                          height,
-                          left: `${(column / count) * 100}%`,
-                          width: `${100 / count}%`,
-                        },
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <Title item={item} lines={Math.max(1, Math.floor((height - 6) / LINE_HEIGHT))} />
-                    </Pressable>
-                  );
-                })}
-                {day === today && (
-                  <View pointerEvents="none" style={[styles.now, { top: (now / 60) * HOUR_HEIGHT }]}>
-                    <View style={styles.nowDot} />
-                  </View>
-                )}
+      <View style={styles.root}>
+        <Animated.ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+          <View style={styles.grid}>
+            {HOURS.map((hour) => (
+              <View key={hour} style={styles.hour}>
+                <AppText tabular maxFontSizeMultiplier={1.1} style={styles.hourLabel}>
+                  {hour} h
+                </AppText>
+                <View style={styles.hourLine} />
               </View>
             ))}
+            <View
+              style={styles.columns}
+              onLayout={({ nativeEvent }) => setDayWidth(nativeEvent.layout.width / days.length)}
+            >
+              {columns.map(({ day, slots }) => (
+                <View
+                  key={day}
+                  style={[
+                    styles.column,
+                    day === today && styles.todayColumn,
+                    // L'événement déplacé passe devant les autres jours.
+                    grid.origin === day && styles.above,
+                  ]}
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Ajouter un événement ${formatDayLong(day)}`}
+                    onPress={({ nativeEvent }) => {
+                      // Le navigateur de l'aperçu web nomme autrement la position du doigt.
+                      const { locationY, offsetY } = nativeEvent as typeof nativeEvent & { offsetY?: number };
+                      const hour = Math.floor((locationY ?? offsetY) / HOUR_HEIGHT);
+                      router.push({
+                        pathname: '/event-form',
+                        // Un lecteur d'écran appuie sans position : l'heure reste alors à choisir.
+                        params: { day, ...(hour >= 0 && hour < 24 ? { time: fromMinutes(hour * 60) } : {}) },
+                      });
+                    }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                  {slots.map(({ item, start, end, column, columns: count }) => {
+                    const height = ((end - start) / 60) * HOUR_HEIGHT - 2;
+                    const place = {
+                      top: (start / 60) * HOUR_HEIGHT + 1,
+                      height,
+                      left: `${(column / count) * 100}%`,
+                      width: `${100 / count}%`,
+                    } as const;
+                    const title = <Title item={item} lines={Math.max(1, Math.floor((height - 6) / LINE_HEIGHT))} />;
+                    return item.event ? (
+                      <DraggableEvent
+                        key={item.key}
+                        event={item.event}
+                        grid={grid}
+                        hourHeight={HOUR_HEIGHT}
+                        days={days}
+                        dayWidth={dayWidth}
+                        onMove={onMove}
+                        style={[styles.slot, styles.eventFill, place]}
+                      >
+                        {title}
+                      </DraggableEvent>
+                    ) : (
+                      <Pressable
+                        key={item.key}
+                        accessibilityRole="button"
+                        accessibilityLabel={item.label}
+                        onPress={item.open}
+                        style={({ pressed }) => [styles.slot, styles.taskFill, place, pressed && styles.pressed]}
+                      >
+                        {title}
+                      </Pressable>
+                    );
+                  })}
+                  {day === today && (
+                    <View pointerEvents="none" style={[styles.now, { top: (now / 60) * HOUR_HEIGHT }]}>
+                      <View style={styles.nowDot} />
+                    </View>
+                  )}
+                </View>
+              ))}
+            </View>
           </View>
-        </View>
-      </ScrollView>
+        </Animated.ScrollView>
+        <DragPreview event={grid.preview} today={today} />
+      </View>
     </View>
   );
 }
@@ -245,6 +270,7 @@ const styles = StyleSheet.create({
   hourLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   columns: { ...StyleSheet.absoluteFill, left: LABEL_WIDTH, right: spacing.sm, flexDirection: 'row' },
   column: { flex: 1, minWidth: 0, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
+  above: { zIndex: 10 },
   todayColumn: { backgroundColor: 'rgba(168, 152, 250, 0.05)' },
   slot: {
     position: 'absolute',
@@ -255,6 +281,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     overflow: 'hidden',
   },
+  eventFill: { backgroundColor: eventTone.fill, borderLeftColor: eventTone.main },
   taskFill: { backgroundColor: colors.cardRaised },
   title: { fontSize: 10.5, lineHeight: LINE_HEIGHT, color: colors.text },
   done: { color: colors.textFaint, textDecorationLine: 'line-through' },

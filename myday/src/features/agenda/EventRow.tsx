@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { CardRow, SINGLE_ROW, type RowPlace } from '@/components/Card';
 import { Icon } from '@/components/Icon';
-import { colors, radius, spacing } from '@/theme';
+import { colors, eventTone, radius, spacing } from '@/theme';
 
 import type { AgendaEvent } from './repository';
 
@@ -40,7 +40,7 @@ export function EventRow({ event, past = false, place = SINGLE_ROW }: EventRowPr
           {event.start_time ?? ''}
         </AppText>
         <View style={styles.barColumn}>
-          <View style={[styles.bar, { backgroundColor: event.color }]} />
+          <View style={styles.bar} />
         </View>
         <View style={styles.content}>
           <AppText numberOfLines={2}>{event.title}</AppText>
@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
   past: { opacity: 0.45 },
   time: { width: 38, lineHeight: 46 },
   barColumn: { width: 48, alignItems: 'center', paddingVertical: 10 },
-  bar: { flex: 1, width: 4, borderRadius: radius.full },
+  bar: { flex: 1, width: 4, borderRadius: radius.full, backgroundColor: eventTone.main },
   content: { flex: 1, justifyContent: 'center', gap: 2, paddingVertical: 11, marginLeft: 2 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   shrink: { flexShrink: 1 },

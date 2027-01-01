@@ -2,7 +2,6 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AppText } from '@/components/AppText';
 import { ColorField, FieldTitle, FormScreen, Hint, TitleField } from '@/components/Form';
 import { Icon } from '@/components/Icon';
 import { PropertyRow, RowGroup } from '@/components/ListRow';
@@ -10,12 +9,13 @@ import { NotFound } from '@/components/NotFound';
 import { confirmDelete } from '@/components/Overlays';
 import { askForReminders } from '@/components/ReminderField';
 import { TimeSheet } from '@/components/TimeSheet';
+import { WeekdayPicker } from '@/components/WeekdayPicker';
 import { HABIT_ICONS } from '@/features/habits/icons';
 import { deleteHabit, getHabit, saveHabit, type HabitInput } from '@/features/habits/repository';
 import { useQuery } from '@/hooks/useData';
 import { useFormActions } from '@/hooks/useFormActions';
 import { colors, defaultItemColor, gutter, radius, tint } from '@/theme';
-import { toDayKey, WEEKDAY_INITIALS, WEEKDAY_NAMES } from '@/utils/dates';
+import { toDayKey } from '@/utils/dates';
 
 export default function HabitFormScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
@@ -45,10 +45,6 @@ function HabitForm({ id, initial }: { id: number | null; initial: HabitInput }) 
     setForm((current) => ({ ...current, ...changes }));
   };
   const hasDays = form.weekdays.includes('1');
-  const toggleDay = (index: number) =>
-    update({
-      weekdays: [...form.weekdays].map((flag, i) => (i === index ? (flag === '1' ? '0' : '1') : flag)).join(''),
-    });
 
   return (
     <FormScreen
@@ -77,24 +73,7 @@ function HabitForm({ id, initial }: { id: number | null; initial: HabitInput }) 
       />
       <View>
         <FieldTitle>Jours prévus</FieldTitle>
-        <View style={styles.days}>
-          {WEEKDAY_INITIALS.map((initialLetter, index) => {
-            const active = form.weekdays[index] === '1';
-            return (
-              <Pressable
-                key={index}
-                accessibilityRole="checkbox"
-                aria-checked={active}
-                accessibilityLabel={WEEKDAY_NAMES[index]}
-                onPress={() => toggleDay(index)}
-                style={[styles.day, active && { backgroundColor: form.color }]}>
-                <AppText variant="label" style={{ color: active ? colors.onAccent : colors.textFaint }}>
-                  {initialLetter}
-                </AppText>
-              </Pressable>
-            );
-          })}
-        </View>
+        <WeekdayPicker value={form.weekdays} color={form.color} onChange={(weekdays) => update({ weekdays })} />
       </View>
       {!hasDays && <Hint tone="danger">Choisis au moins un jour.</Hint>}
       <RowGroup>
@@ -143,15 +122,6 @@ function HabitForm({ id, initial }: { id: number | null; initial: HabitInput }) 
 }
 
 const styles = StyleSheet.create({
-  days: { flexDirection: 'row', gap: 6, paddingHorizontal: gutter },
-  day: {
-    flex: 1,
-    height: 46,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md,
-    backgroundColor: colors.card,
-  },
   icons: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: gutter - 4 },
   iconCell: { width: `${100 / 6}%`, padding: 4 },
   icon: {

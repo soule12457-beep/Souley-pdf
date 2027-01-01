@@ -141,3 +141,9 @@ export function formatDayMedium(day: DayKey, today: DayKey): string {
 export function plural(count: number, singular: string, many = `${singular}s`): string {
   return `${count} ${count > 1 ? many : singular}`;
 }
+
+/** Heure de fin, ou null si elle dépasserait minuit. */
+export function endAfter(start: string, duration: number): string | null {
+  const end = toMinutes(start) + duration;
+  return end < 24 * 60 ? fromMinutes(end) : null;
+}

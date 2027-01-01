@@ -1,6 +1,6 @@
 import type { Db } from '@/database/types';
 import { addDays, toDayKey, type DayKey } from '@/utils/dates';
-import { occurrenceFrom, type Repeat } from '@/utils/recurrence';
+import { occurrenceFrom, type SimpleRepeat } from '@/utils/recurrence';
 
 export type Priority = 0 | 1 | 2;
 
@@ -15,7 +15,7 @@ export interface Task {
   project_id: number | null;
   completed_at: number | null;
   completed_day: string | null;
-  repeat: Repeat | null;
+  repeat: SimpleRepeat | null;
   project_name: string | null;
   project_color: string | null;
   subtasks_total: number;
@@ -246,7 +246,7 @@ export async function setSubtaskDone(db: Db, id: number, done: boolean): Promise
 
 interface RepeatRow {
   due_date: string | null;
-  repeat: Repeat | null;
+  repeat: SimpleRepeat | null;
   repeat_anchor: string | null;
   next_task_id: number | null;
 }
@@ -271,7 +271,7 @@ export async function setTaskDone(db: Db, id: number, done: boolean, now: number
     );
     if (done && row.repeat && row.due_date) await createNextTask(db, id, row, row.repeat, row.due_date, today, now);
     if (!done && row.next_task_id !== null) {
-      const next = await db.getFirstAsync<{ repeat: Repeat | null }>(
+      const next = await db.getFirstAsync<{ repeat: SimpleRepeat | null }>(
         'SELECT repeat FROM tasks WHERE id = ? AND completed_at IS NULL',
         row.next_task_id,
       );
@@ -288,7 +288,7 @@ async function createNextTask(
   db: Db,
   id: number,
   row: RepeatRow,
-  repeat: Repeat,
+  repeat: SimpleRepeat,
   dueDate: DayKey,
   today: DayKey,
   now: number,
