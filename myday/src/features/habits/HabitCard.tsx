@@ -6,7 +6,7 @@ import { Card } from '@/components/Card';
 import { Icon } from '@/components/Icon';
 import { useMutation } from '@/hooks/useData';
 import { colors, radius, spacing, tint } from '@/theme';
-import { formatDayLong, lastDays, plural, WEEKDAY_INITIALS, weekdayIndex, type DayKey } from '@/utils/dates';
+import { formatDayLong, plural, WEEKDAY_INITIALS, weekDays, type DayKey } from '@/utils/dates';
 
 import { habitIcon } from './icons';
 import { setHabitDone, type HabitProgress } from './repository';
@@ -24,7 +24,7 @@ function useToggle(habit: HabitProgress) {
   return (day: DayKey) => void mutate((db) => setHabitDone(db, habit.id, day, !habit.doneDays.has(day)));
 }
 
-/** Une habitude et ses sept derniers jours, du plus ancien à aujourd'hui. */
+/** Une habitude et sa semaine, du lundi au dimanche. Les jours à venir ne se cochent pas encore. */
 export function HabitCard({ habit, today }: HabitProps) {
   const router = useRouter();
   const toggle = useToggle(habit);
@@ -54,7 +54,8 @@ export function HabitCard({ habit, today }: HabitProps) {
         <Icon name="chevron-right" size={16} color={colors.textFaint} />
       </Pressable>
       <View style={styles.week}>
-        {lastDays(today, 7).map((day) => {
+        {weekDays(today).map((day, index) => {
+          const future = day > today;
           const done = habit.doneDays.has(day);
           const planned = isScheduled(habit.weekdays, day);
           return (
@@ -62,12 +63,13 @@ export function HabitCard({ habit, today }: HabitProps) {
               key={day}
               accessibilityRole="checkbox"
               aria-checked={done}
+              disabled={future}
               accessibilityLabel={`${habit.name}, ${day === today ? "aujourd'hui" : formatDayLong(day)}`}
               onPress={() => toggle(day)}
-              style={styles.dayCell}
+              style={[styles.dayCell, future && styles.future]}
             >
               <AppText variant="caption" style={{ color: day === today ? colors.accent : colors.textFaint }}>
-                {WEEKDAY_INITIALS[weekdayIndex(day)]}
+                {WEEKDAY_INITIALS[index]}
               </AppText>
               <View
                 style={[
@@ -118,6 +120,7 @@ const styles = StyleSheet.create({
   icon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
   week: { flexDirection: 'row', paddingHorizontal: spacing.sm },
   dayCell: { flex: 1, minHeight: 62, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  future: { opacity: 0.45 },
   day: {
     width: 34,
     height: 34,

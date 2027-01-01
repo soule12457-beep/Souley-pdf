@@ -4,6 +4,7 @@ import { beginTimer, finishTimer, getStoredTimer, listRecentSessions } from '@/f
 import { endsAt, isFinished, startTimer } from '@/features/focus/timer';
 import { applyLiveChange, getChipStatus, hasLiveChange, showLiveTimer } from '@/services/liveTimer';
 import { planReminders } from '@/services/reminderPlan';
+import { weekDays } from '@/utils/dates';
 
 const mockNative = {
   change: null as string | null,
@@ -84,4 +85,10 @@ test('la commande d’une ancienne session ne touche pas la nouvelle', async () 
 test('la fin du minuteur n’est plus programmée deux fois', async () => {
   await beginTimer(db, timer);
   expect(await planReminders(db, NOW)).toEqual([]);
+});
+
+test('la semaine va toujours du lundi au dimanche', () => {
+  const week = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'];
+  for (const day of week) expect(weekDays(day)).toEqual(week);
+  expect(weekDays('2027-01-04')[0]).toBe('2027-01-04');
 });

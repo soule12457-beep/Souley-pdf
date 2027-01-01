@@ -1,7 +1,6 @@
 package com.souley.myday.livetimer
 
 import android.annotation.SuppressLint
-import android.app.ActivityManager
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
@@ -49,6 +48,8 @@ internal object TimerNotification {
   }
 
   fun cancelLive(context: Context) = NotificationManagerCompat.from(context).cancel(LIVE_ID)
+
+  fun cancelEnd(context: Context) = NotificationManagerCompat.from(context).cancel(END_ID)
 
   private fun live(context: Context, state: TimerState): Notification {
     val now = System.currentTimeMillis()
@@ -107,16 +108,8 @@ internal object TimerNotification {
         .setDefaults(if (state.chime) NotificationCompat.DEFAULT_ALL else NotificationCompat.DEFAULT_VIBRATE)
         .setAutoCancel(true)
         .setContentIntent(openFocus(context))
-        // À l'écran, l'application donne elle-même le signal de fin.
-        .setSilent(isOnScreen())
         .build()
     NotificationManagerCompat.from(context).notify(END_ID, notification)
-  }
-
-  private fun isOnScreen(): Boolean {
-    val process = ActivityManager.RunningAppProcessInfo()
-    ActivityManager.getMyMemoryState(process)
-    return process.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
   }
 
   private fun clockTime(at: Long) = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(at))

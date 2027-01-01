@@ -117,6 +117,9 @@ export function daysBetween(from: DayKey, to: DayKey): number {
 /** Lundi de la semaine qui contient `day`. */
 export const startOfWeek = (day: DayKey) => addDays(day, -weekdayIndex(day));
 
+/** Les sept jours de la semaine qui contient `day`, du lundi au dimanche. */
+export const weekDays = (day: DayKey) => lastDays(addDays(startOfWeek(day), 6), 7);
+
 export function toMinutes(time: string): number {
   const [hours = 0, minutes = 0] = time.split(':').map(Number);
   return hours * 60 + minutes;

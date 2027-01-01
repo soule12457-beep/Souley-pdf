@@ -23,8 +23,11 @@ internal object LiveTimer {
   @Volatile
   var onChange: (() -> Unit)? = null
 
-  /** Vrai une fois la notification affichée par ce processus : inutile de la republier à l'identique. */
-  private var shown = false
+  /** Vrai tant que l'application est à l'écran : elle montre déjà le minuteur, la notification serait de trop. */
+  private var inApp = false
+
+  /** Vrai une fois l'état pris en compte par ce processus : inutile de refaire l'affichage à l'identique. */
+  private var synced = false
 
   private fun prefs(context: Context): SharedPreferences =
     context.getSharedPreferences("live_timer", Context.MODE_PRIVATE)
@@ -49,8 +52,25 @@ internal object LiveTimer {
     if (read(context, CHANGE)?.startedAt == next.startedAt) return
     val end = next.endsAt
     if (end != null && end <= System.currentTimeMillis()) return
-    if (shown && read(context, STATE) == next) return
+    if (synced && read(context, STATE) == next) return
     display(context, next)
+  }
+
+  /** L'application revient à l'écran : ses notifications n'ont plus d'utilité. */
+  @Synchronized
+  fun enterApp(context: Context) {
+    inApp = true
+    TimerNotification.cancelLive(context)
+    TimerNotification.cancelEnd(context)
+  }
+
+  /** L'application quitte l'écran, ou l'écran s'éteint. */
+  @Synchronized
+  fun leaveApp(context: Context) {
+    inApp = false
+    val state = read(context, STATE) ?: return
+    if (state.endsAt?.let { it <= System.currentTimeMillis() } == true) finish(context)
+    else TimerNotification.postLive(context, state)
   }
 
   /** Plus de minuteur : arrêté par l'utilisateur, ou arrivé à son terme. */
@@ -82,7 +102,8 @@ internal object LiveTimer {
     val end = state.endsAt ?: return
     if (System.currentTimeMillis() < end) return schedule(context, state)
     remove(context)
-    TimerNotification.postEnd(context, state)
+    // À l'écran, l'application donne elle-même le signal de fin.
+    if (!inApp) TimerNotification.postEnd(context, state)
     onChange?.invoke()
   }
 
@@ -96,15 +117,15 @@ internal object LiveTimer {
   private fun display(context: Context, state: TimerState) {
     prefs(context).edit(commit = true) { putString(STATE, state.toJson()) }
     schedule(context, state)
-    TimerNotification.postLive(context, state)
-    shown = true
+    if (!inApp) TimerNotification.postLive(context, state)
+    synced = true
   }
 
   private fun remove(context: Context) {
     prefs(context).edit(commit = true) { remove(STATE) }
     alarms(context).cancel(endIntent(context))
     TimerNotification.cancelLive(context)
-    shown = false
+    synced = false
   }
 
   private fun schedule(context: Context, state: TimerState) {

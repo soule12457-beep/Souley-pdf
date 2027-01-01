@@ -21,6 +21,8 @@ class LiveTimerModule : Module() {
 
     OnCreate { LiveTimer.onChange = { sendEvent("onChange") } }
     OnDestroy { LiveTimer.onChange = null }
+    OnActivityEntersForeground { LiveTimer.enterApp(context) }
+    OnActivityEntersBackground { LiveTimer.leaveApp(context) }
 
     Function("show") { state: String -> LiveTimer.show(context, TimerState.fromJson(state)) }
     Function("clear") { LiveTimer.clear(context) }

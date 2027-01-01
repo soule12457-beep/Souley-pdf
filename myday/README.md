@@ -63,7 +63,7 @@ Pour refaire ce fichier : `npx patch-package expo-audio --exclude '^android/buil
 ## Minuteur hors de l'application
 
 `modules/live-timer` est un module Android local (Kotlin). Il affiche le minuteur Focus dans une notification qui
-avance seule, avec un bouton pause, et prévient à la fin, même si Android a fermé l'application. À partir d'Android 16,
+avance seule, avec un bouton pause, seulement quand l'application n'est pas à l'écran, et prévient à la fin, même si Android a fermé l'application. À partir d'Android 16,
 elle devient une pastille dans la barre d'état et une barre sur l'écran verrouillé (« Live Updates »).
 Une pause faite depuis la notification est gardée par le module jusqu'à ce que `src/services/liveTimer.ts`
 l'enregistre dans la base : tout de suite si l'application est en mémoire, sinon à sa réouverture.

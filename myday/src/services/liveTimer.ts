@@ -26,7 +26,10 @@ declare class LiveTimerModule extends NativeModule<{ onChange: () => void }> {
 // Absent de l'aperçu web et des tests.
 const native = requireOptionalNativeModule<LiveTimerModule>('LiveTimer');
 
-/** Affiche le minuteur hors de l'application et programme la notification de fin ; `null` le retire. */
+/**
+ * Donne le minuteur à Android, qui programme la notification de fin et affiche le temps restant
+ * seulement quand l'application n'est pas à l'écran ; `null` le retire.
+ */
 export function showLiveTimer(timer: FocusTimer | null, chime: boolean) {
   if (!native) return;
   try {
